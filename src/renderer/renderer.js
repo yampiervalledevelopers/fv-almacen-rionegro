@@ -976,20 +976,49 @@ function inyectarExtras() {
   // ---- Estilos nuevos (impresion + componentes) ----
   const css = `
   #print-area { display: none; }
-  @page { margin: 14mm 12mm; }
+  @page { size: letter portrait; margin: 15mm 13mm 22mm 13mm; }
   @media print {
-    body { background: #fff !important; }
-    .app, .login-wrap, .modal-wrap, .toast { display: none !important; }
-    #print-area { display: block !important; }
-    .doc { max-width: none !important; padding: 0 !important; }
-    .doc-tabla { page-break-inside: auto; }
+    html, body { background: #fff !important; color: #111 !important; margin: 0 !important; padding: 0 !important; }
+    .app, .login-wrap, .modal-wrap, .toast, .ai-widget, .ai-panel, #barra-ventanas, .vt-quick-menu, .ctx-menu { display: none !important; }
+    #print-area { display: block !important; width: 100% !important; }
+    .doc { max-width: none !important; padding: 0 0 8mm 0 !important; margin: 0 !important; }
+    .doc-tabla { page-break-inside: auto; border-collapse: collapse; }
     .doc-tabla tr, .doc-tabla td, .doc-tabla th { page-break-inside: avoid; break-inside: avoid; }
     .doc-tabla thead { display: table-header-group; }
-    .doc-firmas, .grafico-barras, .gb-row { page-break-inside: avoid; break-inside: avoid; }
-    .doc-sub { page-break-after: avoid; }
+    .doc-tabla tfoot { display: table-footer-group; }
+    .doc-firmas, .grafico-barras, .gb-row, .doc-kpi-grid, .doc-kpi-card, .doc-meta-box, .doc-pie-control { page-break-inside: avoid; break-inside: avoid; }
+    .doc-sub, .doc-inv-cat-head, .doc-titulo { page-break-after: avoid; break-after: avoid; }
+    .doc-inv-cat { margin-bottom: 12px; }
   }
   .doc-sub { font-size:14px; color:#0a1a3a; margin:18px 0 4px; border-bottom:1px solid #cbd5e1; padding-bottom:4px; }
   .doc-rango { font-size:11.5px; color:#555; margin-bottom:8px; }
+  .doc-head-inv { display:flex; align-items:center; justify-content:space-between; gap:14px; border-bottom:3px solid #0d6efd; padding-bottom:12px; margin-bottom:14px; }
+  .doc-head-inv-izq { display:flex; align-items:center; gap:14px; }
+  .doc-head-inv-der { text-align:right; font-size:10.5px; color:#334155; line-height:1.45; min-width:170px; border-left:2px solid #e2e8f0; padding-left:12px; }
+  .doc-logo-sec { height:28px; width:auto; object-fit:contain; margin-bottom:4px; background:#0a1a3a; padding:4px 8px; border-radius:6px; }
+  .doc-meta-box { display:grid; grid-template-columns:1fr 1fr; gap:5px 20px; font-size:11.5px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 14px; margin-bottom:14px; }
+  .doc-meta-box b { color:#0a1a3a; }
+  .doc-kpi-grid { display:grid; grid-template-columns:repeat(6, 1fr); gap:8px; margin-bottom:14px; }
+  .doc-kpi-card { background:#f8fafc; border:1px solid #cbd5e1; border-top:3px solid #0d6efd; border-radius:6px; padding:8px 6px; text-align:center; }
+  .doc-kpi-card.alerta { border-top-color:#d97706; background:#fffbeb; }
+  .doc-kpi-card.peligro { border-top-color:#dc2626; background:#fef2f2; }
+  .doc-kpi-card.ok { border-top-color:#16a34a; background:#f0fdf4; }
+  .doc-kpi-val { font-size:16px; font-weight:800; color:#0f172a; line-height:1.15; }
+  .doc-kpi-lbl { font-size:9.5px; color:#475569; margin-top:2px; text-transform:uppercase; letter-spacing:.3px; }
+  .doc-inv-cat { margin-top:14px; }
+  .doc-inv-cat-head { display:flex; justify-content:space-between; align-items:center; background:#0a1a3a; color:#fff; padding:6px 10px; border-radius:5px 5px 0 0; font-size:12px; font-weight:700; letter-spacing:.3px; }
+  .doc-inv-cat-head span.sub { font-size:10.5px; font-weight:normal; color:#cbd5e1; }
+  .doc-tabla-inv { width:100%; border-collapse:collapse; font-size:10.5px; margin-top:0; }
+  .doc-tabla-inv th { background:#e2e8f0; color:#0f172a; font-weight:700; padding:6px 6px; border:1px solid #cbd5e1; text-align:left; font-size:10px; text-transform:uppercase; }
+  .doc-tabla-inv td { border:1px solid #cbd5e1; padding:5px 6px; vertical-align:top; color:#1e293b; }
+  .doc-tabla-inv tbody tr:nth-child(even) { background:#f8fafc; }
+  .doc-tabla-inv td.num, .doc-tabla-inv th.num { text-align:right; white-space:nowrap; }
+  .doc-tabla-inv td.cen, .doc-tabla-inv th.cen { text-align:center; white-space:nowrap; }
+  .doc-badge-est { display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; font-weight:700; letter-spacing:.3px; }
+  .doc-badge-ok { background:#dcfce7; color:#166534; border:1px solid #86efac; }
+  .doc-badge-bajo { background:#fef3c7; color:#92400e; border:1px solid #fcd34d; }
+  .doc-badge-cero { background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; }
+  .doc-pie-control { margin-top:18px; padding-top:8px; border-top:1px solid #cbd5e1; display:flex; justify-content:space-between; font-size:9.5px; color:#64748b; }
   .grafico-barras { margin:8px 0 4px; font-size:12px; }
   .gb-eje { font-size:11px; opacity:.7; margin-bottom:6px; }
   .gb-row { display:grid; grid-template-columns:170px 1fr 72px; gap:8px; align-items:center; margin-bottom:5px; }
@@ -6893,16 +6922,369 @@ function renderPreview() {
 }
 
 /* ==================================================================
-   REPORTES PDF (Electron)
+   IMPRESION Y REPORTES PDF DE INVENTARIO (Web + Escritorio)
    ================================================================== */
+function docInventario(listaMateriales, opciones = {}) {
+  const ahora = new Date();
+  const fechaIso = ahora.toISOString();
+  const ymd = `${ahora.getFullYear()}${String(ahora.getMonth() + 1).padStart(2, '0')}${String(ahora.getDate()).padStart(2, '0')}`;
+  const codDoc = opciones.codigoDoc || `INF-INV-${ymd}`;
+  const titulo = opciones.titulo || 'INFORME GENERAL DE INVENTARIO DE ALMACÉN';
+  const alcance = opciones.alcance || 'Inventario completo de almacén';
+  const incluirResumenCat = opciones.incluirResumenCat !== false;
+  const incluirFirmas = opciones.incluirFirmas !== false;
+  const incluirMovimientos = !!opciones.incluirMovimientos;
+  const observacion = (opciones.observacion || '').trim();
+  const almacenista = opciones.almacenista || nombreUsuario();
+
+  const lista = (listaMateriales || []).slice();
+  const totalRefs = lista.length;
+  let conStock = 0;
+  let stockBajo = 0;
+  let agotados = 0;
+  let totalHerr = 0;
+
+  const porCat = {};
+  for (const m of lista) {
+    const cant = Number(m.cantidad) || 0;
+    const cat = (m.categoria || 'Sin clasificar').trim() || 'Sin clasificar';
+    if (!porCat[cat]) porCat[cat] = [];
+    porCat[cat].push(m);
+    if (m.esHerramienta) totalHerr++;
+    if (cant <= 0) agotados++;
+    else if (esBajoStock(m)) stockBajo++;
+    else conStock++;
+  }
+  const categoriasOrd = Object.keys(porCat).sort((a, b) => a.localeCompare(b, 'es'));
+
+  const resumenCatHtml = (incluirResumenCat && categoriasOrd.length > 0) ? `
+    <h3 class="doc-sub">RESUMEN POR CATEGORÍA</h3>
+    <table class="doc-tabla doc-tabla-inv">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Categoría / Tipo</th>
+          <th class="num">Referencias</th>
+          <th class="num">Stock OK</th>
+          <th class="num">Stock Bajo</th>
+          <th class="num">Agotados</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${categoriasOrd.map((cat, idx) => {
+          const arr = porCat[cat];
+          let okC = 0, bajoC = 0, ceroC = 0;
+          for (const it of arr) {
+            const c = Number(it.cantidad) || 0;
+            if (c <= 0) ceroC++;
+            else if (esBajoStock(it)) bajoC++;
+            else okC++;
+          }
+          return `<tr>
+            <td class="cen">${idx + 1}</td>
+            <td><b>${esc(cat)}</b></td>
+            <td class="num">${arr.length}</td>
+            <td class="num">${okC}</td>
+            <td class="num">${bajoC > 0 ? `<b style="color:#92400e">${bajoC}</b>` : '0'}</td>
+            <td class="num">${ceroC > 0 ? `<b style="color:#991b1b">${ceroC}</b>` : '0'}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>` : '';
+
+  let consecutivo = 0;
+  const seccionesHtml = categoriasOrd.map((cat) => {
+    const itemsCat = porCat[cat].slice().sort((a, b) => {
+      const ca = (a.clase || '').trim();
+      const cb = (b.clase || '').trim();
+      const cmpC = ca.localeCompare(cb, 'es');
+      if (cmpC !== 0) return cmpC;
+      return String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es');
+    });
+    const filas = itemsCat.map((m) => {
+      consecutivo++;
+      const cant = Number(m.cantidad) || 0;
+      const min = Number(m.minimo) || 0;
+      let badgeEst = '<span class="doc-badge-est doc-badge-ok">OK</span>';
+      if (cant <= 0) badgeEst = '<span class="doc-badge-est doc-badge-cero">AGOTADO</span>';
+      else if (esBajoStock(m)) badgeEst = '<span class="doc-badge-est doc-badge-bajo">BAJO</span>';
+      const extraHerr = m.esHerramienta && m.serial ? `<div style="font-size:9px;color:#475569">Serial: ${esc(m.serial)}</div>` : '';
+      return `<tr>
+        <td class="cen">${consecutivo}</td>
+        <td style="white-space:nowrap">${esc(m.codigo || '-')}</td>
+        <td><b>${esc(m.nombre || '')}</b>${extraHerr}</td>
+        <td>${esc((m.clase || '').trim() || '-')}</td>
+        <td class="num"><b>${fmtNum(cant)}</b></td>
+        <td>${esc(m.unidad || 'unidad')}</td>
+        <td class="num">${min > 0 ? fmtNum(min) : '-'}</td>
+        <td>${esc(m.ubicacion || '-')}</td>
+        <td class="cen">${badgeEst}</td>
+      </tr>`;
+    }).join('');
+    return `
+      <div class="doc-inv-cat">
+        <div class="doc-inv-cat-head">
+          <span>▦ ${esc(cat)}</span>
+          <span class="sub">${itemsCat.length} referencia(s)</span>
+        </div>
+        <table class="doc-tabla doc-tabla-inv">
+          <thead>
+            <tr>
+              <th class="cen" style="width:28px">#</th>
+              <th style="width:74px">Código</th>
+              <th>Material / Descripción</th>
+              <th style="width:105px">Clase</th>
+              <th class="num" style="width:58px">Cant.</th>
+              <th style="width:58px">Unidad</th>
+              <th class="num" style="width:42px">Mín.</th>
+              <th style="width:82px">Ubicación</th>
+              <th class="cen" style="width:62px">Estado</th>
+            </tr>
+          </thead>
+          <tbody>${filas}</tbody>
+        </table>
+      </div>`;
+  }).join('');
+
+  let seccionMovsHtml = '';
+  if (incluirMovimientos && Array.isArray(opciones.movimientos) && opciones.movimientos.length > 0) {
+    const movs = opciones.movimientos.slice(0, 120);
+    const filasMov = movs.map((mv, i) => `
+      <tr>
+        <td class="cen">${i + 1}</td>
+        <td style="white-space:nowrap">${fmtFecha(mv.fecha)}</td>
+        <td>${esc((TIPOS[mv.tipo] || {}).label || mv.tipo || '')}</td>
+        <td>${esc(mv.materialNombre || '')}</td>
+        <td class="num">${fmtNum(mv.cantidad)} ${esc(mv.unidad || '')}</td>
+        <td>${esc(mv.frente || mv.proveedor || '-')}</td>
+        <td>${esc(mv.responsable || mv.usuario || '-')}</td>
+      </tr>`).join('');
+    seccionMovsHtml = `
+      <h3 class="doc-sub" style="margin-top:22px">HISTORIAL RECIENTE DE MOVIMIENTOS (${movs.length})</h3>
+      <table class="doc-tabla doc-tabla-inv">
+        <thead>
+          <tr>
+            <th class="cen" style="width:28px">#</th>
+            <th>Fecha</th>
+            <th>Tipo</th>
+            <th>Material</th>
+            <th class="num">Cantidad</th>
+            <th>Frente / Prov.</th>
+            <th>Responsable</th>
+          </tr>
+        </thead>
+        <tbody>${filasMov}</tbody>
+      </table>`;
+  }
+
+  const firmasHtml = incluirFirmas ? `
+    <div class="doc-firmas" style="margin-top:46px;gap:32px">
+      <div class="doc-firma">
+        <div class="linea"></div>
+        <div class="rol">Elaboró · Almacenista</div>
+        <div class="nombre">${esc(almacenista || '-')}</div>
+      </div>
+      <div class="doc-firma">
+        <div class="linea"></div>
+        <div class="rol">Revisó · Coordinación de Obra</div>
+        <div class="nombre">&nbsp;</div>
+      </div>
+      <div class="doc-firma">
+        <div class="linea"></div>
+        <div class="rol">V°B° · Dirección / Interventoría</div>
+        <div class="nombre">&nbsp;</div>
+      </div>
+    </div>` : '';
+
+  return `<div class="doc">
+    <div class="doc-head-inv">
+      <div class="doc-head-inv-izq">
+        <img src="assets/logo-fviecom.png" class="doc-logo" alt="FVIECOM S.A.S" />
+        <div class="doc-emp">
+          <h1>FVIECOM S.A.S</h1>
+          <p><b>FV Ingeniería Eléctrica y Telecomunicaciones S.A.S</b></p>
+          <p>Proyecto: Aeropuerto Internacional José María Córdova — Rionegro, Antioquia</p>
+          <p>Gestión y Control de Almacén de Obra</p>
+        </div>
+      </div>
+      <div class="doc-head-inv-der">
+        <img src="assets/logo.svg" class="doc-logo-sec" alt="Logo FVIECOM" />
+        <div><b>Documento:</b> ${esc(codDoc)}</div>
+        <div><b>Corte:</b> ${fmtFecha(fechaIso)}</div>
+        <div><b>Emitido por:</b> ${esc(almacenista)}</div>
+      </div>
+    </div>
+
+    <h2 class="doc-titulo" style="margin:10px 0 12px">${esc(titulo)}</h2>
+
+    <div class="doc-meta-box">
+      <div><b>Sede / Bodega:</b> Almacén Obra — Aeropuerto JMC (Rionegro)</div>
+      <div><b>Fecha y hora de corte:</b> ${fmtFecha(fechaIso)}</div>
+      <div><b>Alcance del informe:</b> ${esc(alcance)}</div>
+      <div><b>Responsable de emisión:</b> ${esc(almacenista)}</div>
+    </div>
+
+    <div class="doc-kpi-grid">
+      <div class="doc-kpi-card"><div class="doc-kpi-val">${totalRefs}</div><div class="doc-kpi-lbl">Referencias</div></div>
+      <div class="doc-kpi-card"><div class="doc-kpi-val">${categoriasOrd.length}</div><div class="doc-kpi-lbl">Categorías</div></div>
+      <div class="doc-kpi-card ok"><div class="doc-kpi-val">${conStock}</div><div class="doc-kpi-lbl">Stock OK</div></div>
+      <div class="doc-kpi-card alerta"><div class="doc-kpi-val">${stockBajo}</div><div class="doc-kpi-lbl">Stock Bajo</div></div>
+      <div class="doc-kpi-card peligro"><div class="doc-kpi-val">${agotados}</div><div class="doc-kpi-lbl">Agotados</div></div>
+      <div class="doc-kpi-card"><div class="doc-kpi-val">${totalHerr}</div><div class="doc-kpi-lbl">Herramientas</div></div>
+    </div>
+
+    ${resumenCatHtml}
+
+    <h3 class="doc-sub" style="margin-top:16px">DETALLE ORDENADO DE INVENTARIO (${totalRefs} ÍTEMS)</h3>
+    ${seccionesHtml || '<p style="font-size:12px;color:#64748b">No hay materiales que coincidan con el filtro seleccionado.</p>'}
+
+    ${seccionMovsHtml}
+
+    ${observacion ? `<p class="doc-nota"><b>Observaciones:</b> ${esc(observacion)}</p>` : ''}
+
+    ${firmasHtml}
+
+    <div class="doc-pie-control">
+      <span>FVIECOM S.A.S · Sistema de Control de Inventario de Obra — Aeropuerto JMC Rionegro</span>
+      <span>Generado el ${fmtFecha(fechaIso)} · ${esc(codDoc)}</span>
+    </div>
+  </div>`;
+}
+
+function modalImprimirInventario() {
+  if (estado.materiales.length === 0) {
+    toast('No hay materiales en el inventario para imprimir', 'error');
+    return;
+  }
+  const hayFiltroActivo = !!((($('#buscar-material') || {}).value || '').trim() || (($('#filtro-categoria') || {}).value || '').trim());
+  const cats = categoriasExistentes();
+  abrirModal('🖨️ Imprimir Inventario (PDF / Papel)', `
+    <p style="color:var(--texto-dim);font-size:12.5px;line-height:1.5;margin-bottom:14px">
+      Genera un informe oficial ordenado por categoría, clase y nombre, con los logos de <b>FVIECOM S.A.S</b>, resumen ejecutivo, estado de stock y márgenes seguros al final de cada página.
+    </p>
+    <div class="form-grid">
+      <div class="campo full">
+        <label>¿Qué deseas incluir en el informe?</label>
+        <select id="imp-inv-alcance">
+          <option value="todo">📦 Todo el inventario completo (${estado.materiales.length} referencias)</option>
+          ${hayFiltroActivo ? `<option value="filtrado">🔎 Solo la vista filtrada actual (${materialesFiltrados().length} referencias)</option>` : ''}
+          <option value="categoria">📂 Solo una categoría específica</option>
+          <option value="bajo">⚠️ Solo materiales con stock bajo o agotados</option>
+          <option value="herramientas">🔧 Solo herramientas</option>
+        </select>
+      </div>
+      <div class="campo full" id="imp-inv-cat-wrap" style="display:none">
+        <label>Selecciona la categoría</label>
+        <select id="imp-inv-cat">
+          ${cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="campo full" style="display:flex;flex-direction:column;gap:8px;margin-top:4px">
+        <label class="chk"><input type="checkbox" id="imp-inv-ceros" checked /> Incluir materiales con cantidad en 0 (agotados)</label>
+        <label class="chk"><input type="checkbox" id="imp-inv-resumen" checked /> Incluir cuadro resumen por categoría</label>
+        <label class="chk"><input type="checkbox" id="imp-inv-firmas" checked /> Incluir espacio de firmas al final (Almacenista / Revisó / V°B°)</label>
+      </div>
+      <div class="campo full">
+        <label>Observaciones del informe (opcional)</label>
+        <input id="imp-inv-obs" placeholder="Ej: Corte mensual de almacén — Contrato 1 y 2" />
+      </div>
+    </div>
+    <div class="modal-acciones">
+      <button type="button" class="btn-ghost" id="imp-inv-cancelar">Cancelar</button>
+      <button type="button" class="btn-primary" id="imp-inv-generar">🖨️ Generar informe imprimible</button>
+    </div>`, '540px');
+
+  const selAlcance = $('#imp-inv-alcance');
+  const catWrap = $('#imp-inv-cat-wrap');
+  selAlcance.addEventListener('change', () => {
+    catWrap.style.display = selAlcance.value === 'categoria' ? '' : 'none';
+  });
+  $('#imp-inv-cancelar').addEventListener('click', cerrarModal);
+  $('#imp-inv-generar').addEventListener('click', () => {
+    const modo = selAlcance.value;
+    const incluirCeros = !!$('#imp-inv-ceros').checked;
+    const incluirResumenCat = !!$('#imp-inv-resumen').checked;
+    const incluirFirmas = !!$('#imp-inv-firmas').checked;
+    const observacion = ($('#imp-inv-obs').value || '').trim();
+
+    let lista = estado.materiales.slice();
+    let alcanceTxt = 'Inventario completo de almacén';
+    let tituloDoc = 'INFORME GENERAL DE INVENTARIO DE ALMACÉN';
+    let sufijo = 'General';
+
+    if (modo === 'filtrado') {
+      lista = materialesFiltrados();
+      const q = (($('#buscar-material') || {}).value || '').trim();
+      const c = (($('#filtro-categoria') || {}).value || '').trim();
+      alcanceTxt = `Vista filtrada${c ? ' · Categoría: ' + c : ''}${q ? ' · Búsqueda: "' + q + '"' : ''}`;
+      sufijo = c ? c.replace(/\s+/g, '_') : 'Filtrado';
+    } else if (modo === 'categoria') {
+      const catSel = $('#imp-inv-cat').value;
+      lista = lista.filter((m) => (m.categoria || 'Sin clasificar') === catSel);
+      alcanceTxt = `Categoría: ${catSel}`;
+      tituloDoc = `INVENTARIO DE ALMACÉN — ${catSel.toUpperCase()}`;
+      sufijo = catSel.replace(/\s+/g, '_');
+    } else if (modo === 'bajo') {
+      lista = lista.filter((m) => (Number(m.cantidad) || 0) <= 0 || esBajoStock(m));
+      alcanceTxt = 'Materiales con stock bajo o agotados';
+      tituloDoc = 'INFORME DE ALERTAS — STOCK BAJO Y AGOTADOS';
+      sufijo = 'Stock_Bajo';
+    } else if (modo === 'herramientas') {
+      lista = lista.filter((m) => !!m.esHerramienta);
+      alcanceTxt = 'Herramientas y equipos registrados';
+      tituloDoc = 'INFORME DE INVENTARIO DE HERRAMIENTAS';
+      sufijo = 'Herramientas';
+    }
+
+    if (!incluirCeros && modo !== 'bajo') {
+      lista = lista.filter((m) => (Number(m.cantidad) || 0) > 0);
+      alcanceTxt += ' (solo con stock disponible)';
+    }
+
+    if (lista.length === 0) {
+      toast('No hay materiales que coincidan con los criterios elegidos', 'error');
+      return;
+    }
+
+    const html = docInventario(lista, {
+      titulo: tituloDoc,
+      alcance: alcanceTxt,
+      incluirResumenCat,
+      incluirFirmas,
+      observacion
+    });
+    const fechaArch = new Date().toISOString().slice(0, 10);
+    cerrarModal({ sinRestaurar: true });
+    imprimir(html, `Inventario_FVIECOM_${sufijo}_${fechaArch}`);
+  });
+}
+
 function initReportes() {
   const g = $('#btn-rep-general'); const d = $('#btn-rep-detallado');
   if (g) g.addEventListener('click', () => generarReporte('general'));
   if (d) d.addEventListener('click', () => generarReporte('detallado'));
 }
 async function generarReporte(tipo) {
-  if (!window.nativo) { toast('Los reportes PDF se generan en la app de escritorio. En la web usa la impresion de ordenes.', 'error'); return; }
   if (estado.materiales.length === 0) { toast('No hay materiales para exportar', 'error'); return; }
+  // Versión web: genera el informe profesional imprimible / PDF directamente desde el navegador
+  if (!window.nativo) {
+    let movimientos = estado.movimientos || [];
+    if (tipo === 'detallado') {
+      try { movimientos = await obtenerMovimientos(); } catch (_e) {}
+    }
+    const fechaArch = new Date().toISOString().slice(0, 10);
+    const esDet = tipo === 'detallado';
+    const html = docInventario(estado.materiales, {
+      titulo: esDet ? 'INFORME DETALLADO DE INVENTARIO Y MOVIMIENTOS' : 'INFORME GENERAL DE INVENTARIO DE ALMACÉN',
+      alcance: esDet ? 'Inventario completo + historial reciente de movimientos' : 'Inventario completo de almacén agrupado por categoría',
+      incluirResumenCat: true,
+      incluirFirmas: true,
+      incluirMovimientos: esDet,
+      movimientos
+    });
+    imprimir(html, `Inventario_FVIECOM_${esDet ? 'Detallado' : 'General'}_${fechaArch}`);
+    return;
+  }
   const box = $('#rep-estado'); box.hidden = false; box.textContent = 'Generando reporte...';
   try {
     let movimientos = estado.movimientos;
@@ -7092,6 +7474,7 @@ initReportes();
 $('#buscar-material').addEventListener('input', renderInventario);
 $('#filtro-categoria').addEventListener('change', renderInventario);
 $('#btn-nuevo-material').addEventListener('click', () => modalMaterial(null));
+if ($('#btn-imprimir-inventario')) $('#btn-imprimir-inventario').addEventListener('click', modalImprimirInventario);
 if ($('#btn-escanear-ia-inv')) $('#btn-escanear-ia-inv').addEventListener('click', () => modalEscanearListaIA({ destinoInicial: 'inventario' }));
 if ($('#btn-escanear-ia-imp')) $('#btn-escanear-ia-imp').addEventListener('click', () => modalEscanearListaIA({ destinoInicial: 'inventario' }));
 if ($('#btn-escanear-ia-ord')) $('#btn-escanear-ia-ord').addEventListener('click', () => modalEscanearListaIA({ destinoInicial: 'orden', tipoOrden: 'salida' }));
