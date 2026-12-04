@@ -972,10 +972,9 @@ $('#modal').addEventListener('click', (e) => {
    INYECCION de estilos, menu, vistas y area de impresion
    (para no tener que editar index.html ni styles.css)
    ================================================================== */
-// Hoja de estilos ultraligera para impresión rápida (evita bloqueos en el spooler de impresoras físicas:
-// cero transparencias alfa, cero filtros SVG/CSS, cero sombras, cero rellenos pesados fila por fila).
-const CSS_DOC_IMPRESION_LIGERA = `
-  @page { size: letter portrait; margin: 15mm 13mm 22mm 13mm; }
+// Reglas ultraligeras EXCLUSIVAS para el documento impreso (solo se aplican dentro del iframe de impresión
+// y dentro de @media print; NUNCA en pantalla para no alterar el tema oscuro de la aplicación).
+const CSS_DOC_IMPRESION_REGLAS = `
   * { box-sizing: border-box; box-shadow: none !important; text-shadow: none !important; filter: none !important; backdrop-filter: none !important; }
   html, body { background: #ffffff !important; background-image: none !important; color: #000000 !important; margin: 0 !important; padding: 0 !important; height: auto !important; min-height: 0 !important; overflow: visible !important; font-family: Arial, Helvetica, sans-serif; }
   .doc { color: #111111; font-family: Arial, Helvetica, sans-serif; padding: 0 0 8mm 0; max-width: none; margin: 0; background: #ffffff; }
@@ -1036,18 +1035,30 @@ const CSS_DOC_IMPRESION_LIGERA = `
   .gb-svg { display: block; width: 100%; height: auto; max-width: 720px; margin-top: 2px; }
 `;
 
+const CSS_DOC_IMPRESION_LIGERA = `
+  @page { size: letter portrait; margin: 15mm 13mm 22mm 13mm; }
+  ${CSS_DOC_IMPRESION_REGLAS}
+`;
+
 function inyectarExtras() {
   // ---- Estilos nuevos (impresion + componentes) ----
   const css = `
   #print-area { display: none; }
   @page { size: letter portrait; margin: 15mm 13mm 22mm 13mm; }
   @media print {
-    html, body { background: #fff !important; background-image: none !important; color: #000 !important; margin: 0 !important; padding: 0 !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
     .app, .login-wrap, .modal-wrap, .toast, .ai-widget, .ai-panel, #barra-ventanas, .vt-quick-menu, .ctx-menu { display: none !important; }
     #print-frame { visibility: hidden !important; position: absolute !important; left: -10000px !important; width: 0 !important; height: 0 !important; }
     #print-area { display: block !important; width: 100% !important; }
+    ${CSS_DOC_IMPRESION_REGLAS}
   }
-  ${CSS_DOC_IMPRESION_LIGERA}
+  .grafico-barras { margin:8px 0 4px; font-size:12px; }
+  .gb-eje { font-size:11px; opacity:.7; margin-bottom:6px; }
+  .gb-row { display:grid; grid-template-columns:170px 1fr 72px; gap:8px; align-items:center; margin-bottom:5px; }
+  .gb-lab { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .gb-track { background:rgba(120,120,120,0.25); border-radius:4px; height:14px; }
+  .gb-fill { background:#0d6efd; height:14px; border-radius:4px; }
+  .gb-val { text-align:right; font-weight:bold; }
+  .gb-svg { display:block; width:100%; height:auto; max-width:720px; margin-top:2px; }
   .chk { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--texto-dim); }
   .chk input { width:auto; }
   .doc-firma .linea { border-top:1.6px solid #333; margin-bottom:6px; }
