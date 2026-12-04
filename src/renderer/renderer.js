@@ -972,77 +972,84 @@ $('#modal').addEventListener('click', (e) => {
    INYECCION de estilos, menu, vistas y area de impresion
    (para no tener que editar index.html ni styles.css)
    ================================================================== */
+// Hoja de estilos ultraligera para impresión rápida (evita bloqueos en el spooler de impresoras físicas:
+// cero transparencias alfa, cero filtros SVG/CSS, cero sombras, cero rellenos pesados fila por fila).
+const CSS_DOC_IMPRESION_LIGERA = `
+  @page { size: letter portrait; margin: 15mm 13mm 22mm 13mm; }
+  * { box-sizing: border-box; box-shadow: none !important; text-shadow: none !important; filter: none !important; backdrop-filter: none !important; }
+  html, body { background: #ffffff !important; background-image: none !important; color: #000000 !important; margin: 0 !important; padding: 0 !important; height: auto !important; min-height: 0 !important; overflow: visible !important; font-family: Arial, Helvetica, sans-serif; }
+  .doc { color: #111111; font-family: Arial, Helvetica, sans-serif; padding: 0 0 8mm 0; max-width: none; margin: 0; background: #ffffff; }
+  .doc-head { display: flex; align-items: center; gap: 16px; border-bottom: 2px solid #0a1a3a; padding-bottom: 10px; }
+  .doc-logo { width: 130px; height: 64px; object-fit: contain; background: #ffffff; }
+  .doc-emp h1 { font-size: 20px; margin: 0; color: #0a1a3a; }
+  .doc-emp p { margin: 2px 0; font-size: 11px; color: #222222; }
+  .doc-titulo { text-align: center; font-size: 16px; margin: 14px 0 10px; color: #0a1a3a; letter-spacing: 0.4px; page-break-after: avoid; break-after: avoid; }
+  .doc-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 22px; font-size: 12px; margin-bottom: 12px; }
+  .doc-meta b { color: #0a1a3a; }
+  .doc-sub { font-size: 13px; color: #0a1a3a; margin: 16px 0 4px; border-bottom: 1.5px solid #334155; padding-bottom: 3px; page-break-after: avoid; break-after: avoid; }
+  .doc-rango { font-size: 11px; color: #444444; margin-bottom: 6px; }
+  .doc-head-inv { display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 2px solid #0a1a3a; padding-bottom: 10px; margin-bottom: 12px; }
+  .doc-head-inv-izq { display: flex; align-items: center; gap: 14px; }
+  .doc-head-inv-der { text-align: right; font-size: 10.5px; color: #1e293b; line-height: 1.4; min-width: 175px; border-left: 1.5px solid #94a3b8; padding-left: 12px; }
+  .doc-emblema-wrap { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 4px; padding: 3px 8px; border: 1.5px solid #0a1a3a; }
+  .doc-meta-box { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 20px; font-size: 11px; border: 1px solid #64748b; padding: 8px 12px; margin-bottom: 12px; page-break-inside: avoid; break-inside: avoid; }
+  .doc-meta-box b { color: #0a1a3a; }
+  .doc-kpi-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 12px; page-break-inside: avoid; break-inside: avoid; }
+  .doc-kpi-card { border: 1px solid #64748b; border-top: 2.5px solid #0a1a3a; padding: 6px 4px; text-align: center; background: #ffffff; page-break-inside: avoid; break-inside: avoid; }
+  .doc-kpi-card.alerta { border-top-color: #b45309; }
+  .doc-kpi-card.peligro { border-top-color: #b91c1c; }
+  .doc-kpi-card.ok { border-top-color: #15803d; }
+  .doc-kpi-val { font-size: 15px; font-weight: 800; color: #000000; line-height: 1.15; }
+  .doc-kpi-lbl { font-size: 9px; color: #334155; margin-top: 2px; text-transform: uppercase; }
+  .doc-inv-cat { margin-top: 12px; margin-bottom: 10px; }
+  .doc-inv-cat-head { display: flex; justify-content: space-between; align-items: center; border: 1px solid #334155; border-bottom: 2px solid #0a1a3a; background: #ffffff; color: #0a1a3a; padding: 5px 8px; font-size: 11.5px; font-weight: 800; page-break-after: avoid; break-after: avoid; }
+  .doc-inv-cat-head span.sub { font-size: 10px; font-weight: bold; color: #334155; }
+  .doc-tabla { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; page-break-inside: auto; }
+  .doc-tabla th { border: 1px solid #475569; border-bottom: 2px solid #0a1a3a; background: #ffffff; color: #0a1a3a; padding: 6px 7px; text-align: left; font-weight: 700; }
+  .doc-tabla td { border: 1px solid #94a3b8; padding: 5px 7px; color: #111111; }
+  .doc-tabla tr, .doc-tabla td, .doc-tabla th { page-break-inside: avoid; break-inside: avoid; }
+  .doc-tabla thead { display: table-header-group; }
+  .doc-tabla tfoot { display: table-footer-group; }
+  .doc-tabla-inv { width: 100%; border-collapse: collapse; font-size: 10.5px; margin-top: 0; }
+  .doc-tabla-inv th { border: 1px solid #475569; border-bottom: 1.8px solid #0a1a3a; background: #ffffff; color: #0a1a3a; font-weight: 700; padding: 5px 5px; text-align: left; font-size: 9.5px; text-transform: uppercase; }
+  .doc-tabla-inv td { border: 1px solid #94a3b8; padding: 4px 5px; vertical-align: top; color: #111111; }
+  .doc-tabla-inv td.num, .doc-tabla-inv th.num { text-align: right; white-space: nowrap; }
+  .doc-tabla-inv td.cen, .doc-tabla-inv th.cen { text-align: center; white-space: nowrap; }
+  .doc-badge-est { display: inline-block; padding: 1px 4px; font-size: 8.5px; font-weight: 700; border: 1px solid #475569; }
+  .doc-badge-ok { color: #166534; border-color: #166534; }
+  .doc-badge-bajo { color: #92400e; border-color: #b45309; }
+  .doc-badge-cero { color: #991b1b; border-color: #b91c1c; }
+  .doc-nota { margin-top: 10px; font-size: 11.5px; color: #222222; }
+  .doc-firmas { display: flex; gap: 48px; justify-content: space-around; margin-top: 56px; page-break-inside: avoid; break-inside: avoid; }
+  .doc-firma { text-align: center; flex: 1; max-width: 260px; }
+  .doc-firma .linea { border-top: 1.4px solid #222222; margin-bottom: 5px; }
+  .doc-firma .rol { font-size: 10.5px; color: #444444; }
+  .doc-firma .nombre { font-size: 12px; font-weight: bold; color: #111111; }
+  .doc-pie-control { margin-top: 16px; padding-top: 6px; border-top: 1px solid #94a3b8; display: flex; justify-content: space-between; font-size: 9.5px; color: #475569; page-break-inside: avoid; break-inside: avoid; }
+  .grafico-barras { margin: 8px 0 4px; font-size: 12px; page-break-inside: avoid; break-inside: avoid; }
+  .gb-eje { font-size: 11px; color: #555555; margin-bottom: 6px; }
+  .gb-row { display: grid; grid-template-columns: 170px 1fr 72px; gap: 8px; align-items: center; margin-bottom: 5px; page-break-inside: avoid; break-inside: avoid; }
+  .gb-lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gb-track { border: 1px solid #94a3b8; height: 12px; background: #ffffff; }
+  .gb-fill { background: #0d6efd; height: 10px; }
+  .gb-val { text-align: right; font-weight: bold; }
+  .gb-svg { display: block; width: 100%; height: auto; max-width: 720px; margin-top: 2px; }
+`;
+
 function inyectarExtras() {
   // ---- Estilos nuevos (impresion + componentes) ----
   const css = `
   #print-area { display: none; }
   @page { size: letter portrait; margin: 15mm 13mm 22mm 13mm; }
   @media print {
-    html, body { background: #fff !important; color: #111 !important; margin: 0 !important; padding: 0 !important; }
+    html, body { background: #fff !important; background-image: none !important; color: #000 !important; margin: 0 !important; padding: 0 !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
     .app, .login-wrap, .modal-wrap, .toast, .ai-widget, .ai-panel, #barra-ventanas, .vt-quick-menu, .ctx-menu { display: none !important; }
+    #print-frame { visibility: hidden !important; position: absolute !important; left: -10000px !important; width: 0 !important; height: 0 !important; }
     #print-area { display: block !important; width: 100% !important; }
-    .doc { max-width: none !important; padding: 0 0 8mm 0 !important; margin: 0 !important; }
-    .doc-tabla { page-break-inside: auto; border-collapse: collapse; }
-    .doc-tabla tr, .doc-tabla td, .doc-tabla th { page-break-inside: avoid; break-inside: avoid; }
-    .doc-tabla thead { display: table-header-group; }
-    .doc-tabla tfoot { display: table-footer-group; }
-    .doc-firmas, .grafico-barras, .gb-row, .doc-kpi-grid, .doc-kpi-card, .doc-meta-box, .doc-pie-control { page-break-inside: avoid; break-inside: avoid; }
-    .doc-sub, .doc-inv-cat-head, .doc-titulo { page-break-after: avoid; break-after: avoid; }
-    .doc-inv-cat { margin-bottom: 12px; }
   }
-  .doc-sub { font-size:14px; color:#0a1a3a; margin:18px 0 4px; border-bottom:1px solid #cbd5e1; padding-bottom:4px; }
-  .doc-rango { font-size:11.5px; color:#555; margin-bottom:8px; }
-  .doc-head-inv { display:flex; align-items:center; justify-content:space-between; gap:14px; border-bottom:3px solid #0d6efd; padding-bottom:12px; margin-bottom:14px; }
-  .doc-head-inv-izq { display:flex; align-items:center; gap:14px; }
-  .doc-head-inv-der { text-align:right; font-size:10.5px; color:#334155; line-height:1.45; min-width:170px; border-left:2px solid #e2e8f0; padding-left:12px; }
-  .doc-logo-sec { height:28px; width:auto; object-fit:contain; margin-bottom:4px; background:#0a1a3a; padding:4px 8px; border-radius:6px; }
-  .doc-meta-box { display:grid; grid-template-columns:1fr 1fr; gap:5px 20px; font-size:11.5px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 14px; margin-bottom:14px; }
-  .doc-meta-box b { color:#0a1a3a; }
-  .doc-kpi-grid { display:grid; grid-template-columns:repeat(6, 1fr); gap:8px; margin-bottom:14px; }
-  .doc-kpi-card { background:#f8fafc; border:1px solid #cbd5e1; border-top:3px solid #0d6efd; border-radius:6px; padding:8px 6px; text-align:center; }
-  .doc-kpi-card.alerta { border-top-color:#d97706; background:#fffbeb; }
-  .doc-kpi-card.peligro { border-top-color:#dc2626; background:#fef2f2; }
-  .doc-kpi-card.ok { border-top-color:#16a34a; background:#f0fdf4; }
-  .doc-kpi-val { font-size:16px; font-weight:800; color:#0f172a; line-height:1.15; }
-  .doc-kpi-lbl { font-size:9.5px; color:#475569; margin-top:2px; text-transform:uppercase; letter-spacing:.3px; }
-  .doc-inv-cat { margin-top:14px; }
-  .doc-inv-cat-head { display:flex; justify-content:space-between; align-items:center; background:#0a1a3a; color:#fff; padding:6px 10px; border-radius:5px 5px 0 0; font-size:12px; font-weight:700; letter-spacing:.3px; }
-  .doc-inv-cat-head span.sub { font-size:10.5px; font-weight:normal; color:#cbd5e1; }
-  .doc-tabla-inv { width:100%; border-collapse:collapse; font-size:10.5px; margin-top:0; }
-  .doc-tabla-inv th { background:#e2e8f0; color:#0f172a; font-weight:700; padding:6px 6px; border:1px solid #cbd5e1; text-align:left; font-size:10px; text-transform:uppercase; }
-  .doc-tabla-inv td { border:1px solid #cbd5e1; padding:5px 6px; vertical-align:top; color:#1e293b; }
-  .doc-tabla-inv tbody tr:nth-child(even) { background:#f8fafc; }
-  .doc-tabla-inv td.num, .doc-tabla-inv th.num { text-align:right; white-space:nowrap; }
-  .doc-tabla-inv td.cen, .doc-tabla-inv th.cen { text-align:center; white-space:nowrap; }
-  .doc-badge-est { display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; font-weight:700; letter-spacing:.3px; }
-  .doc-badge-ok { background:#dcfce7; color:#166534; border:1px solid #86efac; }
-  .doc-badge-bajo { background:#fef3c7; color:#92400e; border:1px solid #fcd34d; }
-  .doc-badge-cero { background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; }
-  .doc-pie-control { margin-top:18px; padding-top:8px; border-top:1px solid #cbd5e1; display:flex; justify-content:space-between; font-size:9.5px; color:#64748b; }
-  .grafico-barras { margin:8px 0 4px; font-size:12px; }
-  .gb-eje { font-size:11px; opacity:.7; margin-bottom:6px; }
-  .gb-row { display:grid; grid-template-columns:170px 1fr 72px; gap:8px; align-items:center; margin-bottom:5px; }
-  .gb-lab { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .gb-track { background:rgba(120,120,120,0.25); border-radius:4px; height:14px; }
-  .gb-fill { background:#0d6efd; height:14px; border-radius:4px; }
-  .gb-val { text-align:right; font-weight:bold; }
+  ${CSS_DOC_IMPRESION_LIGERA}
   .chk { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--texto-dim); }
   .chk input { width:auto; }
-  .doc { color:#111; font-family: Arial, Helvetica, sans-serif; padding:12px 20px; max-width:820px; margin:0 auto; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-  .gb-svg { display:block; width:100%; height:auto; max-width:720px; margin-top:2px; }
-  .doc-head { display:flex; align-items:center; gap:16px; border-bottom:3px solid #0d6efd; padding-bottom:12px; }
-  .doc-logo { width:88px; height:88px; object-fit:contain; }
-  .doc-emp h1 { font-size:22px; margin:0; color:#0a1a3a; }
-  .doc-emp p { margin:2px 0; font-size:11px; color:#444; }
-  .doc-titulo { text-align:center; font-size:17px; margin:18px 0 12px; color:#0a1a3a; letter-spacing:.5px; }
-  .doc-meta { display:grid; grid-template-columns:1fr 1fr; gap:6px 24px; font-size:12.5px; margin-bottom:14px; }
-  .doc-meta b { color:#0a1a3a; }
-  .doc-tabla { width:100%; border-collapse:collapse; font-size:12.5px; margin-top:4px; }
-  .doc-tabla th { background:#0d6efd; color:#fff; padding:8px; text-align:left; }
-  .doc-tabla td { border:1px solid #ccc; padding:7px 8px; }
-  .doc-nota { margin-top:12px; font-size:12px; color:#333; }
-  .doc-firmas { display:flex; gap:60px; justify-content:space-around; margin-top:70px; }
-  .doc-firma { text-align:center; flex:1; max-width:280px; }
   .doc-firma .linea { border-top:1.6px solid #333; margin-bottom:6px; }
   .doc-firma .rol { font-size:11px; color:#666; }
   .doc-firma .nombre { font-size:13px; font-weight:bold; color:#111; }
@@ -5277,9 +5284,177 @@ function imprimirConsumo() {
 }
 
 /* ==================================================================
-   IMPRESION
+   IMPRESION ULTRALIGERA (MODO SPOOLER RÁPIDO)
    ================================================================== */
 let docNombreActual = 'Documento_FVIECOM';
+let _logoImpresionLigeroCache = null;
+
+// Emblema vectorial plano (sin <filter>/feGaussianBlur ni degradados) para no forzar rasterización 600 DPI en el spooler
+function svgEmblemaFviecomPlano() {
+  return `<div class="doc-emblema-wrap">
+    <svg width="22" height="24" viewBox="0 0 48 56" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block">
+      <polygon points="24,3 44,15 44,41 24,53 4,41 4,15" fill="none" stroke="#0d6efd" stroke-width="3.2"/>
+      <polygon points="25,10 19,29 26,29 20,46 34,24 26,24 30,10" fill="#0d6efd"/>
+    </svg>
+    <span style="font-weight:800;font-size:11px;color:#0a1a3a;letter-spacing:0.4px">FVIECOM S.A.S</span>
+  </div>`;
+}
+
+// Convierte logo-fviecom.png (originalmente 2000x2000 RGBA de 742 KB) en un JPEG ligero (~8 KB) sobre fondo blanco sólido
+// sin canal alfa (transparencia), evitando que el Print Spooler de Windows genere trabajos gigantes de 50-150 MB.
+async function obtenerLogoImpresionLigero() {
+  if (_logoImpresionLigeroCache) return _logoImpresionLigeroCache;
+  try {
+    const img = await cargarLogoFactura();
+    if (!img || !img.naturalWidth) return 'assets/logo-fviecom.png';
+
+    // 1. Escaneo rápido en baja resolución para recortar el margen transparente sobrante del PNG 2000x2000
+    const scanW = 250;
+    const scanH = Math.max(1, Math.round((img.naturalHeight * scanW) / img.naturalWidth));
+    const scanCv = document.createElement('canvas');
+    scanCv.width = scanW;
+    scanCv.height = scanH;
+    const scanCtx = scanCv.getContext('2d', { willReadFrequently: true });
+    scanCtx.drawImage(img, 0, 0, scanW, scanH);
+    const data = scanCtx.getImageData(0, 0, scanW, scanH).data;
+    let minX = scanW, minY = scanH, maxX = 0, maxY = 0, hayPixeles = false;
+    for (let y = 0; y < scanH; y++) {
+      for (let x = 0; x < scanW; x++) {
+        const alpha = data[(y * scanW + x) * 4 + 3];
+        if (alpha > 15) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+          hayPixeles = true;
+        }
+      }
+    }
+
+    const scaleX = img.naturalWidth / scanW;
+    const scaleY = img.naturalHeight / scanH;
+    const sx = hayPixeles ? Math.max(0, Math.floor((minX - 4) * scaleX)) : 0;
+    const sy = hayPixeles ? Math.max(0, Math.floor((minY - 4) * scaleY)) : 0;
+    const sw = hayPixeles ? Math.min(img.naturalWidth - sx, Math.ceil((maxX - minX + 8) * scaleX)) : img.naturalWidth;
+    const sh = hayPixeles ? Math.min(img.naturalHeight - sy, Math.ceil((maxY - minY + 8) * scaleY)) : img.naturalHeight;
+
+    // 2. Renderizar sobre fondo blanco puro (#ffffff) a 300px de ancho máximo y exportar como JPEG compacto sin alfa
+    const outW = 300;
+    const outH = Math.max(1, Math.round((sh * outW) / sw));
+    const outCv = document.createElement('canvas');
+    outCv.width = outW;
+    outCv.height = outH;
+    const outCtx = outCv.getContext('2d');
+    outCtx.fillStyle = '#ffffff';
+    outCtx.fillRect(0, 0, outW, outH);
+    outCtx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+
+    _logoImpresionLigeroCache = outCv.toDataURL('image/jpeg', 0.88);
+    return _logoImpresionLigeroCache;
+  } catch (_e) {
+    return 'assets/logo-fviecom.png';
+  }
+}
+
+// Pre-calentar el logo ligero en segundo plano apenas arranca la aplicación
+setTimeout(() => { obtenerLogoImpresionLigero(); }, 1000);
+
+// Lanza la impresión en un iframe limpio y aislado (sin el DOM pesado de la app, ni animaciones ni filtros blur),
+// logrando que el trabajo pese pocos kilobytes en la cola de la impresora y empiece a imprimir de inmediato.
+async function ejecutarImpresionRapida() {
+  const area = $('#print-area');
+  if (!area || !area.innerHTML.trim()) {
+    toast('No hay documento listo para imprimir', 'error');
+    return;
+  }
+
+  const btnImp = $('#doc-imprimir');
+  const txtOriginalBtn = btnImp ? btnImp.textContent : '';
+  if (btnImp) {
+    btnImp.disabled = true;
+    btnImp.textContent = '⏳ Enviando a la impresora...';
+  }
+
+  try {
+    const logoJpeg = await obtenerLogoImpresionLigero();
+    // Actualizar también las imágenes en #print-area para que no tengan el PNG pesado de 2000x2000
+    area.querySelectorAll('img').forEach((im) => {
+      const srcAttr = im.getAttribute('src') || '';
+      if (srcAttr.includes('logo-fviecom.png')) {
+        im.src = logoJpeg;
+      } else if (srcAttr.includes('logo.svg')) {
+        const span = document.createElement('div');
+        span.innerHTML = svgEmblemaFviecomPlano();
+        im.replaceWith(span.firstElementChild);
+      }
+    });
+
+    const htmlLimpio = area.innerHTML;
+    const tituloPrevio = document.title;
+    document.title = docNombreActual || 'Documento_FVIECOM';
+
+    // En la app de escritorio Electron usamos window.print() directo sobre el #print-area ya optimizado
+    if (window.nativo) {
+      window.print();
+      setTimeout(() => { document.title = tituloPrevio; }, 1200);
+      return;
+    }
+
+    // En navegador web usamos un iframe dedicado 100% limpio para que el spooler reciba solo texto y el logo JPEG de 8 KB
+    let frame = document.getElementById('print-frame');
+    if (frame) frame.remove();
+    frame = document.createElement('iframe');
+    frame.id = 'print-frame';
+    frame.setAttribute('aria-hidden', 'true');
+    frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:816px;height:1056px;border:0;pointer-events:none;';
+    document.body.appendChild(frame);
+
+    const docFrame = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
+    if (!docFrame || !frame.contentWindow) {
+      window.print();
+      document.title = tituloPrevio;
+      return;
+    }
+
+    docFrame.open();
+    docFrame.write(`<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <base href="${esc(window.location.href)}" />
+  <title>${esc(docNombreActual || 'Documento_FVIECOM')}</title>
+  <style>${CSS_DOC_IMPRESION_LIGERA}</style>
+</head>
+<body>${htmlLimpio}</body>
+</html>`);
+    docFrame.close();
+
+    // Esperar a que las imágenes dentro del iframe estén completamente decodificadas (máx 350ms)
+    const imgs = Array.from(docFrame.images || []);
+    if (imgs.length > 0) {
+      await Promise.race([
+        Promise.all(imgs.map((im) => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()))),
+        new Promise((res) => setTimeout(res, 350))
+      ]);
+    }
+
+    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+
+    frame.contentWindow.onafterprint = () => {
+      document.title = tituloPrevio;
+    };
+    frame.contentWindow.focus();
+    frame.contentWindow.print();
+    setTimeout(() => { document.title = tituloPrevio; }, 2000);
+  } catch (_err) {
+    window.print();
+  } finally {
+    if (btnImp) {
+      btnImp.disabled = false;
+      btnImp.textContent = txtOriginalBtn || '🖨️ Imprimir';
+    }
+  }
+}
 
 // Muestra el documento y ofrece: Imprimir, Guardar como PDF, Compartir por Gmail, WhatsApp (en foto tipo factura).
 function imprimir(html, nombre, opciones = {}) {
@@ -5287,6 +5462,12 @@ function imprimir(html, nombre, opciones = {}) {
   if (!area) return;
   area.innerHTML = html;
   docNombreActual = String(nombre || 'Documento_FVIECOM').replace(/[^\w\-]+/g, '_');
+
+  // Reemplazar en segundo plano el logo de 2000x2000 por el JPEG ligero de 8 KB apenas se abre el modal
+  obtenerLogoImpresionLigero().then((logoLigero) => {
+    if (!area) return;
+    area.querySelectorAll('img[src*="logo-fviecom.png"]').forEach((im) => { im.src = logoLigero; });
+  });
 
   let datosRegreso = opciones.regresarAOrden || null;
   if (!datosRegreso) {
@@ -5319,7 +5500,7 @@ function imprimir(html, nombre, opciones = {}) {
   }
 
   abrirModal('Documento generado', `
-    <p style="color:var(--texto-dim);margin-bottom:16px;line-height:1.5">El documento está listo. Elige qué deseas hacer:</p>
+    <p style="color:var(--texto-dim);margin-bottom:16px;line-height:1.5">El documento está listo (optimizado en modo rápido para impresora). Elige qué deseas hacer:</p>
     <div style="display:flex;flex-direction:column;gap:10px">
       <button class="btn-primary" id="doc-whatsapp" style="background:linear-gradient(135deg,#25d366,#128c7e);border-color:#25d366;color:#fff;font-size:14.5px">📱 Enviar Factura en Foto por WhatsApp</button>
       <button class="btn-primary" id="doc-imprimir">🖨️ Imprimir</button>
@@ -5327,7 +5508,7 @@ function imprimir(html, nombre, opciones = {}) {
       <button class="btn-primary" id="doc-compartir">📧 Compartir por Gmail</button>
     </div>
     <p style="color:var(--texto-mute);font-size:11.5px;margin-top:14px;line-height:1.6">
-      💡 <b>WhatsApp (Factura en foto)</b>: genera una sola imagen nítida estilo factura comercial con todos los materiales para enviarla en una foto.<br>
+      💡 <b>Impresión rápida</b>: documento liviano de texto nativo para que la impresora empiece de inmediato sin atascar la cola.<br>
       💡 <b>Guardar como PDF</b>: se abre la ventana de impresión; en <b>Destino</b> elige <b>"Guardar como PDF"</b>.<br>
       💡 <b>Compartir</b>: se abre Gmail con el destinatario ya puesto (${esc(CORREO_COMPARTIR)}); adjunta el PDF y lo envías tú.
     </p>
@@ -5336,8 +5517,8 @@ function imprimir(html, nombre, opciones = {}) {
       <button class="btn-ghost" id="doc-cerrar">Cerrar</button>
     </div>
   `);
-  $('#doc-imprimir').addEventListener('click', () => window.print());
-  $('#doc-guardar').addEventListener('click', () => { toast('En "Destino" elige "Guardar como PDF"', 'ok'); setTimeout(() => window.print(), 500); });
+  $('#doc-imprimir').addEventListener('click', () => ejecutarImpresionRapida());
+  $('#doc-guardar').addEventListener('click', () => { toast('En "Destino" elige "Guardar como PDF"', 'ok'); setTimeout(() => ejecutarImpresionRapida(), 250); });
   $('#doc-compartir').addEventListener('click', compartirPorGmail);
   $('#doc-whatsapp').addEventListener('click', () => compartirPorWhatsApp());
   if ($('#doc-regresar-orden') && datosRegreso) {
@@ -7108,7 +7289,7 @@ function docInventario(listaMateriales, opciones = {}) {
         </div>
       </div>
       <div class="doc-head-inv-der">
-        <img src="assets/logo.svg" class="doc-logo-sec" alt="Logo FVIECOM" />
+        ${svgEmblemaFviecomPlano()}
         <div><b>Documento:</b> ${esc(codDoc)}</div>
         <div><b>Corte:</b> ${fmtFecha(fechaIso)}</div>
         <div><b>Emitido por:</b> ${esc(almacenista)}</div>
