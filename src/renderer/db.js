@@ -139,6 +139,184 @@ function normalizar(s) {
   return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 }
 
+/**
+ * Indica si un material (o nombre de categoria) pertenece a "Tableros y Proteccion"
+ * (incluyendo variantes con tilde o plural "Tableros y Protecciones").
+ */
+export function esCategoriaTablerosProtecciones(materialOrCat) {
+  const catRaw = typeof materialOrCat === 'string'
+    ? materialOrCat
+    : (materialOrCat && materialOrCat.categoria) || '';
+  const n = normalizar(catRaw);
+  return n === 'tableros' || (n.includes('tablero') && n.includes('protec'));
+}
+
+export function limpiarListaAsignacionesFrente(asignaciones) {
+  return (Array.isArray(asignaciones) ? asignaciones : []).map((a, idx) => {
+    const frente = String((a && a.frente) || '').toUpperCase().trim();
+    return {
+      slot: idx + 1,
+      frente,
+      contrato: frente ? String((a && a.contrato) || '').trim() : '',
+      detalle: String((a && a.detalle) || '').trim().slice(0, 180),
+      asignadoPor: frente || (a && a.detalle) ? String((a && a.asignadoPor) || '').trim().slice(0, 120) : '',
+      fechaAsignacion: frente || (a && a.detalle) ? String((a && a.fechaAsignacion) || '').trim() : ''
+    };
+  });
+}
+
+/**
+ * Alinea las unidades pre-asignadas por frente (1..N) con el stock entero actual del material.
+ * - Si el stock sube, conserva intactas las unidades marcadas y agrega las nuevas como libres.
+ * - Si el stock baja manualmente, descarta primero ranuras libres para no perder marcas activas.
+ */
+export function normalizarAsignacionesFrente(material, cantidadOverride = null) {
+  const cantNum = cantidadOverride !== null
+    ? (Number(cantidadOverride) || 0)
+    : (Number(material && material.cantidad) || 0);
+  const totalSlots = Math.max(0, Math.floor(cantNum + 1e-6));
+  const raw = limpiarListaAsignacionesFrente(material && material.asignacionesFrente);
+
+  if (totalSlots === 0) return [];
+
+  let base = raw.slice();
+  if (base.length < totalSlots) {
+    while (base.length < totalSlots) {
+      base.push({
+        slot: base.length + 1,
+        frente: '',
+        contrato: '',
+        detalle: '',
+        asignadoPor: '',
+        fechaAsignacion: ''
+      });
+    }
+  } else if (base.length > totalSlots) {
+    // Quitar primero ranuras libres desde el final para preservar las unidades marcadas
+    let exceso = base.length - totalSlots;
+    for (let i = base.length - 1; i >= 0 && exceso > 0; i--) {
+      if (!base[i].frente && !base[i].detalle) {
+        base.splice(i, 1);
+        exceso--;
+      }
+    }
+    if (exceso > 0) {
+      base = base.slice(0, totalSlots);
+    }
+  }
+
+  return base.map((item, idx) => ({
+    ...item,
+    slot: idx + 1
+  }));
+}
+
+/**
+ * Resume cuantas unidades de un material de Tableros y Proteccion estan marcadas por frente
+ * y cuantas estan libres en almacen.
+ */
+export function resumenAsignacionesFrente(material, resolverContratoFn = null) {
+  const slots = normalizarAsignacionesFrente(material);
+  const total = slots.length;
+  let marcados = 0;
+  const mapaFrentes = new Map();
+
+  for (const s of slots) {
+    if (s.frente) {
+      marcados++;
+      const fKey = s.frente.toUpperCase();
+      const contratoCalc = typeof resolverContratoFn === 'function'
+        ? (resolverContratoFn(fKey) || s.contrato || '')
+        : (s.contrato || '');
+      if (!mapaFrentes.has(fKey)) {
+        mapaFrentes.set(fKey, {
+          frente: fKey,
+          contrato: contratoCalc,
+          cantidad: 0,
+          slots: [],
+          detalles: []
+        });
+      }
+      const entry = mapaFrentes.get(fKey);
+      entry.cantidad += 1;
+      entry.slots.push(s.slot);
+      if (!entry.contrato && contratoCalc) entry.contrato = contratoCalc;
+      if (s.detalle) entry.detalles.push(`#${s.slot}: ${s.detalle}`);
+    }
+  }
+
+  const libres = Math.max(0, total - marcados);
+  const porFrente = Array.from(mapaFrentes.values()).sort((a, b) =>
+    a.frente.localeCompare(b.frente, 'es', { numeric: true, sensitivity: 'base' })
+  );
+
+  return {
+    slots,
+    total,
+    marcados,
+    libres,
+    porFrente
+  };
+}
+
+/**
+ * Calcula la nueva lista `asignacionesFrente` cuando salen `cantidadSalida` unidades
+ * de almacen hacia `frenteDestino`:
+ * 1) Consume primero unidades que estaban pre-marcadas para `frenteDestino`.
+ * 2) Si faltan unidades, consume unidades libres (sin frente).
+ * 3) Solo en ultimo caso consume unidades marcadas para otros frentes (desde el final).
+ */
+export function descontarAsignacionesPorSalida(material, cantidadSalida, frenteDestino = '') {
+  if (!material || !esCategoriaTablerosProtecciones(material)) return null;
+  const tieneGuardadas = Array.isArray(material.asignacionesFrente) &&
+    material.asignacionesFrente.some((a) => a && (a.frente || a.detalle));
+  if (!tieneGuardadas) return null;
+
+  const slots = normalizarAsignacionesFrente(material);
+  const k = Math.max(0, Math.min(slots.length, Math.round(Number(cantidadSalida) || 0)));
+  if (k <= 0) return slots;
+
+  const fDest = String(frenteDestino || '').toUpperCase().trim();
+  const indicesConsumir = new Set();
+  let faltan = k;
+
+  // 1. Unidades marcadas especificamente para el frente destino de esta salida
+  if (fDest) {
+    for (let i = 0; i < slots.length && faltan > 0; i++) {
+      if (slots[i].frente === fDest) {
+        indicesConsumir.add(i);
+        faltan--;
+      }
+    }
+  }
+
+  // 2. Unidades libres (sin frente asignado)
+  if (faltan > 0) {
+    for (let i = 0; i < slots.length && faltan > 0; i++) {
+      if (!indicesConsumir.has(i) && !slots[i].frente) {
+        indicesConsumir.add(i);
+        faltan--;
+      }
+    }
+  }
+
+  // 3. Si aun faltan (se despacho una unidad que estaba reservada a otro frente), consumir desde el final
+  if (faltan > 0) {
+    for (let i = slots.length - 1; i >= 0 && faltan > 0; i--) {
+      if (!indicesConsumir.has(i)) {
+        indicesConsumir.add(i);
+        faltan--;
+      }
+    }
+  }
+
+  const restantes = slots.filter((_, idx) => !indicesConsumir.has(idx));
+  return restantes.map((item, idx) => ({
+    ...item,
+    slot: idx + 1
+  }));
+}
+
 function fechaISO(data) {
   return data && data.fecha && data.fecha.toDate ? data.fecha.toDate().toISOString() : (data && data.fecha) || null;
 }
@@ -184,6 +362,9 @@ export async function agregarMaterial(datos) {
     base.frenteActual = datos.frenteActual || '';
     base.historial = datos.historial || [];
   }
+  if (Array.isArray(datos.asignacionesFrente)) {
+    base.asignacionesFrente = limpiarListaAsignacionesFrente(datos.asignacionesFrente);
+  }
   const ref = await addDoc(collection(db, COL_MATERIALES), base);
   return ref.id;
 }
@@ -207,8 +388,23 @@ export async function actualizarMaterial(id, cambios) {
     if (cambios[k] !== undefined) limpio[k] = cambios[k];
   });
   if (cambios.historial !== undefined) limpio.historial = cambios.historial;
+  if (cambios.asignacionesFrente !== undefined) {
+    limpio.asignacionesFrente = Array.isArray(cambios.asignacionesFrente)
+      ? limpiarListaAsignacionesFrente(cambios.asignacionesFrente)
+      : [];
+  }
   limpio.actualizado = serverTimestamp();
   await updateDoc(doc(db, COL_MATERIALES, id), limpio);
+}
+
+export async function actualizarAsignacionesFrente(id, asignaciones) {
+  if (!id) throw new Error('Material invalido.');
+  const limpias = limpiarListaAsignacionesFrente(asignaciones);
+  await updateDoc(doc(db, COL_MATERIALES, id), {
+    asignacionesFrente: limpias,
+    actualizado: serverTimestamp()
+  });
+  return limpias;
 }
 
 export async function eliminarMaterial(id) {
@@ -284,7 +480,16 @@ export async function registrarMovimiento(mov) {
 
   const batch = writeBatch(db);
   const matRef = doc(db, COL_MATERIALES, mov.materialId);
-  batch.update(matRef, { cantidad: increment(delta), actualizado: serverTimestamp() });
+  const matUpd = { cantidad: increment(delta), actualizado: serverTimestamp() };
+  if (tipo === 'salida' && mov.materialSnapshot) {
+    const nuevasAsig = descontarAsignacionesPorSalida(mov.materialSnapshot, cantidadBase, mov.frente || '');
+    if (Array.isArray(nuevasAsig)) {
+      matUpd.asignacionesFrente = limpiarListaAsignacionesFrente(nuevasAsig);
+    }
+  } else if (Array.isArray(mov.nuevasAsignacionesFrente)) {
+    matUpd.asignacionesFrente = limpiarListaAsignacionesFrente(mov.nuevasAsignacionesFrente);
+  }
+  batch.update(matRef, matUpd);
 
   const movRef = doc(collection(db, COL_MOVIMIENTOS));
   batch.set(movRef, {
@@ -387,11 +592,19 @@ export async function registrarOrden(orden) {
         ordenNumero: numero
       });
     }
+    const catalogoMap = orden.catalogoMaterialesMap || {};
     for (const [matId, deltaTotal] of Object.entries(deltasPorMaterial)) {
-      batch.update(doc(db, COL_MATERIALES, matId), {
+      const matUpd = {
         cantidad: increment(deltaTotal),
         actualizado: fecha
-      });
+      };
+      if (tipo === 'salida' && catalogoMap[matId] && deltaTotal < 0) {
+        const nuevasAsig = descontarAsignacionesPorSalida(catalogoMap[matId], Math.abs(deltaTotal), orden.frente || '');
+        if (Array.isArray(nuevasAsig)) {
+          matUpd.asignacionesFrente = limpiarListaAsignacionesFrente(nuevasAsig);
+        }
+      }
+      batch.update(doc(db, COL_MATERIALES, matId), matUpd);
     }
   }
 

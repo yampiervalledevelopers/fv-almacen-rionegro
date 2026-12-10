@@ -23,8 +23,10 @@ import {
   PROPIETARIO_ADMIN_UID, esCuentaPropietario,
   asegurarPerfilUsuario, escucharPerfilUsuario, escucharUsuarios, actualizarPermisoUsuario,
   roundPrec, obtenerMetrosPorRollo, soportaConversionRolloMetro,
-  convertirCantidadEntreUnidades, convertirAUnidadBase, desglosarRollosYMetros
-} from './db.js?v=84';
+  convertirCantidadEntreUnidades, convertirAUnidadBase, desglosarRollosYMetros,
+  esCategoriaTablerosProtecciones, normalizarAsignacionesFrente,
+  resumenAsignacionesFrente, descontarAsignacionesPorSalida, actualizarAsignacionesFrente
+} from './db.js?v=85';
 
 /* ------------------------------------------------------------------ */
 /* Estado global                                                       */
@@ -1669,6 +1671,7 @@ function inyectarExtras() {
   body.modo-solo-lectura .ai-fab-cam,
   body.modo-solo-lectura #ai-chat-cam,
   body.modo-solo-lectura [data-mov],
+  body.modo-solo-lectura [data-marcar-frentes],
   body.modo-solo-lectura [data-duplicar],
   body.modo-solo-lectura [data-editar],
   body.modo-solo-lectura [data-eliminar],
@@ -1687,6 +1690,186 @@ function inyectarExtras() {
   body.modo-solo-lectura .btn-devolver-item-orden,
   body.modo-solo-lectura #doc-regresar-orden {
     display: none !important;
+  }
+  /* --- Pre-asignacion de Frentes en Stock (Tableros y Protecciones) --- */
+  tr.inv-fila-tablero {
+    cursor: pointer;
+    transition: background 0.16s ease;
+  }
+  tr.inv-fila-tablero:hover > td {
+    background: rgba(0, 200, 255, 0.055);
+  }
+  tr.inv-fila-tablero.inv-tablero-abierto > td {
+    background: rgba(0, 200, 255, 0.09);
+    border-bottom-color: rgba(0, 200, 255, 0.25);
+  }
+  .tablero-resumen-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin-top: 4px;
+  }
+  .tb-pill-marcado {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1.5px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    background: rgba(0, 200, 255, 0.15);
+    color: #7dd3fc;
+    border: 1px solid rgba(0, 200, 255, 0.38);
+  }
+  .tb-pill-frente {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1.5px 7px;
+    border-radius: 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    background: rgba(59, 130, 246, 0.16);
+    color: #bae6fd;
+    border: 1px solid rgba(96, 165, 250, 0.34);
+  }
+  .tb-pill-libre {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1.5px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    background: rgba(16, 185, 129, 0.13);
+    color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, 0.3);
+  }
+  .tb-pill-neutro {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1.5px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    color: #94a3b8;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .tb-caret-inline {
+    font-size: 10.5px;
+    color: #38bdf8;
+    font-weight: 600;
+    margin-left: 2px;
+    opacity: 0.9;
+  }
+  tr.inv-frentes-detalle > td {
+    padding: 10px 14px 14px 26px !important;
+    background: rgba(3, 12, 30, 0.72) !important;
+    border-bottom: 1px solid rgba(0, 200, 255, 0.24) !important;
+  }
+  .tb-inline-panel {
+    background: linear-gradient(145deg, rgba(9, 25, 56, 0.92), rgba(4, 14, 34, 0.96));
+    border: 1px solid rgba(0, 200, 255, 0.28);
+    border-radius: 12px;
+    padding: 12px 14px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 22px rgba(0, 0, 0, 0.35);
+  }
+  .tb-inline-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-bottom: 9px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .tb-unit-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+    gap: 8px;
+  }
+  .tb-unit-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    transition: transform 0.14s ease, border-color 0.14s ease;
+  }
+  .tb-unit-card.asignada {
+    background: linear-gradient(135deg, rgba(0, 200, 255, 0.11), rgba(37, 99, 235, 0.1));
+    border-color: rgba(0, 200, 255, 0.38);
+  }
+  .tb-unit-card.libre {
+    background: rgba(16, 185, 129, 0.05);
+    border-color: rgba(16, 185, 129, 0.22);
+  }
+  .tb-unit-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .tb-unit-num {
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #cbd5e1;
+  }
+  .tb-unit-card.asignada .tb-unit-num {
+    background: rgba(0, 200, 255, 0.22);
+    color: #bae6fd;
+  }
+  .tb-unit-card.libre .tb-unit-num {
+    background: rgba(16, 185, 129, 0.18);
+    color: #a7f3d0;
+  }
+  .tb-contrato-tag {
+    font-size: 10px;
+    font-weight: 700;
+    color: #93c5fd;
+    background: rgba(30, 64, 175, 0.35);
+    border: 1px solid rgba(147, 197, 253, 0.28);
+    padding: 1px 6px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .asig-editor-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    max-height: 46vh;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .asig-row-card {
+    display: grid;
+    grid-template-columns: 92px minmax(175px, 1.15fr) minmax(170px, 1.25fr) 34px;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .asig-row-card.con-frente {
+    background: rgba(0, 200, 255, 0.08);
+    border-color: rgba(0, 200, 255, 0.36);
+  }
+  @media (max-width: 680px) {
+    .asig-row-card {
+      grid-template-columns: 1fr;
+    }
   }
   @media print {
     .banner-solo-lectura { display: none !important; }
@@ -2052,7 +2235,7 @@ function inyectarExtras() {
   if (tablaInv && tablaInv.parentElement) {
     const hintInv = document.createElement('div');
     hintInv.className = 'mov-hint';
-    hintInv.innerHTML = '💡 El inventario se agrupa por <b>Tipo</b> y <b>Clase</b>. Haz <b>doble clic</b> en un material para mas opciones (duplicar, editar, etc.).';
+    hintInv.innerHTML = '💡 El inventario se agrupa por <b>Tipo</b> y <b>Clase</b>. En <b>Tableros y Protección</b>: haz <b>1 clic</b> sobre el ítem para ver el destino por unidad, clic en <b>👁</b> para la ficha completa o <b>doble clic</b> (administrador) para marcar frentes.';
     tablaInv.parentElement.insertBefore(hintInv, tablaInv);
   }
 
@@ -2636,7 +2819,18 @@ function materialesFiltrados() {
   return estado.materiales.filter((m) => {
     if (cat && (m.categoria || 'Sin clasificar') !== cat) return false;
     if (!q) return true;
-    return [m.nombre, m.codigo, m.categoria, m.clase, m.ubicacion].some((v) => String(v || '').toLowerCase().includes(q));
+    if ([m.nombre, m.codigo, m.categoria, m.clase, m.ubicacion].some((v) => String(v || '').toLowerCase().includes(q))) {
+      return true;
+    }
+    if (esCategoriaTablerosProtecciones(m) && Array.isArray(m.asignacionesFrente)) {
+      return m.asignacionesFrente.some((a) => a && [
+        a.frente ? ('frente ' + a.frente) : '',
+        a.frente,
+        a.contrato || (a.frente ? contratoDeFrente(a.frente) : ''),
+        a.detalle
+      ].some((v) => String(v || '').toLowerCase().includes(q)));
+    }
+    return false;
   });
 }
 // Clases (subgrupos) ya usadas en el inventario, para autocompletar.
@@ -2707,24 +2901,168 @@ function modalCategorias() {
   $('#cat-nombre').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); agregar(); } });
   $('#cat-cerrar').addEventListener('click', cerrarModal);
 }
-function filaMaterialHtml(m, clase, oculto) {
+// Conjunto de ítems de Tableros y Protección cuyo desglose por unidad está desplegado en Inventario (1 clic).
+const invTablerosDesplegados = new Set();
+
+// Mapa { materialId: material } solo con Tableros y Protecciones, para que la base de datos
+// libere automáticamente las unidades marcadas para el frente al registrar una salida.
+function mapaCatalogoTableros(items) {
+  const mapa = {};
+  for (const it of (items || [])) {
+    const m = it && it.materialId ? estado.materiales.find((x) => x.id === it.materialId) : null;
+    if (m && esCategoriaTablerosProtecciones(m)) mapa[m.id] = m;
+  }
+  return mapa;
+}
+
+// Texto de aviso de destinos reservados (para formularios de salida).
+function textoAvisoDestinosTablero(m, frenteDestino, cantidad) {
+  if (!m || !esCategoriaTablerosProtecciones(m)) return '';
+  const res = resumenAsignacionesFrente(m, contratoDeFrente);
+  if (res.marcados === 0) return '';
+  const lista = res.porFrente.map((pf) => `Fr. ${pf.frente} (${pf.cantidad})`).join(', ');
+  let txt = `🎯 Destinos marcados en bodega: ${lista} · Libres: ${res.libres}`;
+  const fDest = String(frenteDestino || '').toUpperCase().trim();
+  const cant = Math.round(Number(cantidad) || 0);
+  if (cant > 0) {
+    const paraEste = fDest ? ((res.porFrente.find((pf) => pf.frente === fDest) || {}).cantidad || 0) : 0;
+    const disponiblesSinTocarOtros = paraEste + res.libres;
+    if (cant > disponiblesSinTocarOtros) {
+      txt += ` ⚠️ Atención: esta salida usaría ${cant - disponiblesSinTocarOtros} unidad(es) reservada(s) para otro frente.`;
+    } else if (paraEste > 0) {
+      txt += ` ✅ Se descontará(n) primero la(s) unidad(es) reservada(s) para Fr. ${fDest}.`;
+    }
+  }
+  return txt;
+}
+
+function htmlPanelInlineTablero(m, res) {
+  const mostrarIndividualMax = 30;
+  let contenidoUnidades = '';
+  if (res.total <= 0) {
+    contenidoUnidades = `<div style="font-size:12px;color:var(--texto-mute);padding:4px 2px">Actualmente hay <b>0 unidades</b> en stock en almacén para asignar a frentes.</div>`;
+  } else {
+    const slotsVisibles = res.total <= mostrarIndividualMax
+      ? res.slots
+      : res.slots.filter((s) => s.frente || s.detalle);
+    const libresOcultos = res.total > mostrarIndividualMax
+      ? (res.total - slotsVisibles.length)
+      : 0;
+
+    const tarjetas = slotsVisibles.map((s) => {
+      const contrato = s.frente ? (contratoDeFrente(s.frente) || s.contrato || '') : '';
+      return `
+        <div class="tb-unit-card ${s.frente ? 'asignada' : 'libre'}">
+          <div class="tb-unit-top">
+            <span class="tb-unit-num">Unidad #${s.slot}</span>
+            ${contrato ? `<span class="tb-contrato-tag">${esc(contrato)}</span>` : `<span style="font-size:10px;color:${s.frente ? '#7dd3fc' : '#6ee7b7'};font-weight:700">${s.frente ? 'RESERVADO' : 'DISPONIBLE'}</span>`}
+          </div>
+          ${s.frente
+            ? `<div style="font-size:13px;font-weight:800;color:#e0f2fe;margin-top:1px">🏗 Frente ${esc(s.frente)}</div>`
+            : `<div style="font-size:12.5px;font-weight:700;color:#6ee7b7;margin-top:1px">🟢 Libre en almacén</div>`}
+          ${s.detalle ? `<div style="font-size:11px;color:#cbd5e1;line-height:1.35">📍 ${esc(s.detalle)}</div>` : ''}
+        </div>`;
+    }).join('');
+
+    const tarjetaRestoLibres = libresOcultos > 0 ? `
+      <div class="tb-unit-card libre" style="justify-content:center">
+        <div class="tb-unit-top">
+          <span class="tb-unit-num">+ ${libresOcultos} unidades</span>
+          <span style="font-size:10px;color:#6ee7b7;font-weight:700">DISPONIBLES</span>
+        </div>
+        <div style="font-size:12.5px;font-weight:700;color:#6ee7b7;margin-top:2px">🟢 Libres en almacén sin frente asignado</div>
+      </div>` : '';
+
+    contenidoUnidades = `<div class="tb-unit-grid">${tarjetas}${tarjetaRestoLibres}</div>`;
+  }
+
   return `
-    <tr data-fila="${m.id}"${oculto ? ' hidden' : ''} title="Doble clic para ver detalles u opciones">
+    <div class="tb-inline-panel">
+      <div class="tb-inline-head">
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">
+          <span style="font-size:12.5px;font-weight:800;color:#7dd3fc">🎯 Destino en obra por unidad</span>
+          <span class="tb-pill-neutro">Total: <b style="color:#fff">${res.total}</b></span>
+          <span class="tb-pill-marcado">Marcados: <b>${res.marcados}</b></span>
+          <span class="tb-pill-libre">Libres: <b>${res.libres}</b></span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn-ghost" data-ver-ficha="${m.id}" style="font-size:11.5px;padding:5px 10px">👁 Ver ficha completa</button>
+          <button type="button" class="btn-primary" data-marcar-frentes="${m.id}" style="font-size:11.5px;padding:5px 11px">🎯 Marcar / editar frentes</button>
+        </div>
+      </div>
+      ${contenidoUnidades}
+    </div>`;
+}
+
+function filaMaterialHtml(m, clase, oculto) {
+  const esTablero = esCategoriaTablerosProtecciones(m);
+  const res = esTablero ? resumenAsignacionesFrente(m, contratoDeFrente) : null;
+  const abierto = esTablero && invTablerosDesplegados.has(m.id);
+
+  let bloqueResumenTablero = '';
+  if (esTablero) {
+    if (res.total > 0 && res.marcados > 0) {
+      const chips = res.porFrente.slice(0, 4).map((pf) =>
+        `<span class="tb-pill-frente">🏗 Fr. ${esc(pf.frente)}${pf.cantidad > 1 ? ` ×${pf.cantidad}` : ''}</span>`
+      ).join('');
+      const mas = res.porFrente.length > 4 ? `<span class="tb-pill-neutro">+${res.porFrente.length - 4} frentes</span>` : '';
+      const libresPill = res.libres > 0 ? `<span class="tb-pill-libre">🟢 ${res.libres} libre${res.libres === 1 ? '' : 's'}</span>` : '';
+      bloqueResumenTablero = `
+        <div class="tablero-resumen-inline">
+          <span class="tb-pill-marcado">🎯 ${res.marcados}/${res.total} marcado${res.marcados === 1 ? '' : 's'}</span>
+          ${chips}${mas}${libresPill}
+          <span class="tb-caret-inline">${abierto ? '▴ Ocultar unidades' : '▾ Clic para ver por unidad'}</span>
+        </div>`;
+    } else if (res.total > 0) {
+      bloqueResumenTablero = `
+        <div class="tablero-resumen-inline">
+          <span class="tb-pill-neutro">🎯 ${res.total} en stock sin frente marcado</span>
+          <span class="tb-caret-inline">${abierto ? '▴ Ocultar unidades' : '▾ Clic para ver por unidad'}</span>
+        </div>`;
+    } else {
+      bloqueResumenTablero = `
+        <div class="tablero-resumen-inline">
+          <span class="tb-pill-neutro">Sin stock en almacén</span>
+        </div>`;
+    }
+  }
+
+  const tooltipFila = esTablero
+    ? (puedeEditar()
+      ? '1 clic: desplegar destino de cada unidad · Doble clic: editar asignación de frentes'
+      : '1 clic: desplegar destino de cada unidad · Clic en 👁: ver ficha ejecutiva completa')
+    : 'Doble clic para ver detalles u opciones';
+
+  const filaPrincipal = `
+    <tr data-fila="${m.id}" class="${esTablero ? ('inv-fila-tablero' + (abierto ? ' inv-tablero-abierto' : '')) : ''}"${oculto ? ' hidden' : ''} title="${esc(tooltipFila)}">
       <td class="codigo-cel">${esc(m.codigo || '-')}</td>
-      <td>${esc(m.nombre)}${esBajoStock(m) ? '<span class="badge-bajo">STOCK BAJO</span>' : ''}</td>
+      <td>
+        <div style="font-weight:${esTablero ? '600' : 'normal'}">${esc(m.nombre)}${esBajoStock(m) ? '<span class="badge-bajo">STOCK BAJO</span>' : ''}</div>
+        ${bloqueResumenTablero}
+      </td>
       <td><span class="chip">${esc(clase)}</span></td>
       <td class="der ${esBajoStock(m) ? 'cant-bajo' : ''}">${formatearCantidadTablaInv(m)}</td>
       <td>${formatearUnidadTablaInv(m)}</td>
       <td class="der">${formatearMinimoTablaInv(m)}</td>
       <td>${esc(m.ubicacion || '-')}</td>
       <td class="cen"><div class="acciones-cel">
-        <button class="btn-icon solo-lectura-ver" title="Ver ficha detallada" data-ver-ficha="${m.id}">👁</button>
+        <button class="btn-icon${esTablero ? '' : ' solo-lectura-ver'}" title="${esTablero ? 'Ver ficha completa y destinos por frente' : 'Ver ficha detallada'}" data-ver-ficha="${m.id}"${(esTablero && res && res.marcados > 0) ? ' style="color:#7dd3fc;border-color:rgba(0,200,255,0.42)"' : ''}>👁</button>
+        ${esTablero ? `<button class="btn-icon" title="Marcar hacia qué frente va cada unidad" data-marcar-frentes="${m.id}" style="color:#38bdf8;border-color:rgba(56,189,248,0.35)">🎯</button>` : ''}
         <button class="btn-icon" title="Registrar movimiento" data-mov="${m.id}">⇄</button>
         <button class="btn-icon" title="Duplicar" data-duplicar="${m.id}">⧉</button>
         <button class="btn-icon" title="Editar" data-editar="${m.id}">✎</button>
         <button class="btn-icon peligro" title="Eliminar" data-eliminar="${m.id}">🗑</button>
       </div></td>
     </tr>`;
+
+  if (!esTablero) return filaPrincipal;
+
+  const filaDetalle = `
+    <tr class="inv-frentes-detalle" data-detalle-tablero="${m.id}"${(oculto || !abierto) ? ' hidden' : ''}>
+      <td colspan="8">${htmlPanelInlineTablero(m, res)}</td>
+    </tr>`;
+
+  return filaPrincipal + filaDetalle;
 }
 // Estado de grupos plegados en el inventario (por Tipo y por Clase).
 // Estado de grupos en el inventario. Se guarda qué está ABIERTO (por defecto todo cerrado).
@@ -2783,21 +3121,151 @@ function renderInventario() {
     if (invAbierto.clases.has(c)) invAbierto.clases.delete(c); else invAbierto.clases.add(c);
     renderInventario();
   }));
-  cuerpo.querySelectorAll('[data-ver-ficha]').forEach((b) => b.addEventListener('click', () => modalFichaMaterialLectura(b.dataset.verFicha)));
-  cuerpo.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => modalMaterial(b.dataset.editar)));
-  cuerpo.querySelectorAll('[data-eliminar]').forEach((b) => b.addEventListener('click', () => confirmarEliminar(b.dataset.eliminar)));
-  cuerpo.querySelectorAll('[data-mov]').forEach((b) => b.addEventListener('click', () => modalMovimiento(b.dataset.mov)));
-  cuerpo.querySelectorAll('[data-duplicar]').forEach((b) => b.addEventListener('click', () => duplicarMaterial(b.dataset.duplicar)));
+  cuerpo.querySelectorAll('[data-ver-ficha]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    modalFichaMaterialLectura(b.dataset.verFicha);
+  }));
+  cuerpo.querySelectorAll('[data-marcar-frentes]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    modalAsignarFrentesMaterial(b.dataset.marcarFrentes);
+  }));
+  cuerpo.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    modalMaterial(b.dataset.editar);
+  }));
+  cuerpo.querySelectorAll('[data-eliminar]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    confirmarEliminar(b.dataset.eliminar);
+  }));
+  cuerpo.querySelectorAll('[data-mov]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    modalMovimiento(b.dataset.mov);
+  }));
+  cuerpo.querySelectorAll('[data-duplicar]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    duplicarMaterial(b.dataset.duplicar);
+  }));
   cuerpo.querySelectorAll('tr[data-fila]').forEach((row) => {
+    let timerClicSimple = null;
+
+    row.addEventListener('click', (e) => {
+      if (e.target.closest('button, a, input, select')) return;
+      const mat = estado.materiales.find((x) => x.id === row.dataset.fila);
+      if (!mat || !esCategoriaTablerosProtecciones(mat)) return;
+
+      if (timerClicSimple) clearTimeout(timerClicSimple);
+      timerClicSimple = setTimeout(() => {
+        timerClicSimple = null;
+        const id = mat.id;
+        const detRow = cuerpo.querySelector(`tr[data-detalle-tablero="${id}"]`);
+        const estabaAbierto = invTablerosDesplegados.has(id);
+        if (estabaAbierto) invTablerosDesplegados.delete(id);
+        else invTablerosDesplegados.add(id);
+        row.classList.toggle('inv-tablero-abierto', !estabaAbierto);
+        if (detRow) detRow.hidden = estabaAbierto;
+        const caretEl = row.querySelector('.tb-caret-inline');
+        if (caretEl) {
+          caretEl.textContent = !estabaAbierto ? '▴ Ocultar unidades' : '▾ Clic para ver por unidad';
+        }
+      }, 200);
+    });
+
     row.addEventListener('dblclick', (e) => {
-      if (e.target.closest('button')) return;
+      if (e.target.closest('button, a, input, select')) return;
+      if (timerClicSimple) {
+        clearTimeout(timerClicSimple);
+        timerClicSimple = null;
+      }
+      const mat = estado.materiales.find((x) => x.id === row.dataset.fila);
       if (!puedeEditar()) {
         modalFichaMaterialLectura(row.dataset.fila);
+        return;
+      }
+      if (mat && esCategoriaTablerosProtecciones(mat)) {
+        modalAsignarFrentesMaterial(mat.id);
         return;
       }
       menuMaterial(row.dataset.fila, e.clientX, e.clientY);
     });
   });
+}
+
+function docFichaDestinosTablero(m) {
+  const res = resumenAsignacionesFrente(m, contratoDeFrente);
+  const fechaIso = new Date().toISOString();
+  const filasResumen = res.porFrente.map((pf, idx) => `
+    <tr>
+      <td class="cen">${idx + 1}</td>
+      <td><b>Frente ${esc(pf.frente)}</b></td>
+      <td>${esc(pf.contrato || '-')}</td>
+      <td class="num"><b>${pf.cantidad}</b> ${esc(m.unidad || 'unidad')}</td>
+      <td>Unidades: ${pf.slots.map((n) => '#' + n).join(', ')}</td>
+    </tr>`).join('') + (res.libres > 0 ? `
+    <tr>
+      <td class="cen">${res.porFrente.length + 1}</td>
+      <td><b>Libre en almacén (Sin asignar)</b></td>
+      <td>—</td>
+      <td class="num"><b>${res.libres}</b> ${esc(m.unidad || 'unidad')}</td>
+      <td>Disponible en bodega para asignar</td>
+    </tr>` : '');
+
+  const filasUnidades = res.slots.map((s) => {
+    const contrato = s.frente ? (contratoDeFrente(s.frente) || s.contrato || '-') : '—';
+    return `
+      <tr>
+        <td class="cen"><b>Unidad #${s.slot}</b></td>
+        <td>${s.frente ? `<b>Frente ${esc(s.frente)}</b>` : 'Libre en almacén'}</td>
+        <td>${esc(contrato)}</td>
+        <td>${esc(s.detalle || (s.frente ? 'Reservado en bodega' : 'Disponible sin frente asignado'))}</td>
+        <td>${s.fechaAsignacion ? fmtFecha(s.fechaAsignacion) : '—'}</td>
+      </tr>`;
+  }).join('');
+
+  return `<div class="doc">
+    ${cabeceraDoc()}
+    <h2 class="doc-titulo">FICHA DE ASIGNACIÓN DE DESTINOS EN STOCK</h2>
+    <div class="doc-meta">
+      <div><b>Artículo:</b> ${esc(m.nombre || '-')}</div>
+      <div><b>Código:</b> ${esc(m.codigo || '-')}</div>
+      <div><b>Categoría / Clase:</b> ${esc(m.categoria || '-')} · ${esc(m.clase || '-')}</div>
+      <div><b>Ubicación en bodega:</b> ${esc(m.ubicacion || 'Almacén principal')}</div>
+      <div><b>Stock total actual:</b> ${res.total} ${esc(m.unidad || 'unidad')} (${res.marcados} marcados · ${res.libres} libres)</div>
+      <div><b>Fecha de consulta:</b> ${fmtFecha(fechaIso)}</div>
+    </div>
+
+    <h3 class="doc-sub">RESUMEN AGRUPADO POR FRENTE Y CONTRATO</h3>
+    <table class="doc-tabla">
+      <thead>
+        <tr>
+          <th class="cen" style="width:34px">#</th>
+          <th>Frente Destino</th>
+          <th>Contrato</th>
+          <th class="num">Cantidad</th>
+          <th>Unidades asignadas</th>
+        </tr>
+      </thead>
+      <tbody>${filasResumen || '<tr><td colspan="5">Sin unidades en stock actualmente.</td></tr>'}</tbody>
+    </table>
+
+    <h3 class="doc-sub">DESGLOSE UNIDAD POR UNIDAD EN BODEGA (${res.total})</h3>
+    <table class="doc-tabla">
+      <thead>
+        <tr>
+          <th class="cen" style="width:92px">Unidad</th>
+          <th>Destino / Frente</th>
+          <th>Contrato</th>
+          <th>Referencia / Detalle</th>
+          <th>Fecha marca</th>
+        </tr>
+      </thead>
+      <tbody>${filasUnidades || '<tr><td colspan="5">No hay unidades disponibles en stock.</td></tr>'}</tbody>
+    </table>
+    ${m.nota ? `<p class="doc-nota"><b>Nota del artículo:</b> ${esc(m.nota)}</p>` : ''}
+    <div class="doc-pie-control">
+      <span>FVIECOM S.A.S · Control de Tableros y Protecciones — Aeropuerto JMC Rionegro</span>
+      <span>Emitido el ${fmtFecha(fechaIso)}</span>
+    </div>
+  </div>`;
 }
 
 function modalFichaMaterialLectura(id) {
@@ -2806,6 +3274,137 @@ function modalFichaMaterialLectura(id) {
   const cant = Number(m.cantidad) || 0;
   const bajo = esBajoStock(m);
   const estTxt = cant <= 0 ? '🔴 Agotado (0 en stock)' : (bajo ? '🟡 Stock bajo' : '🟢 Disponible en almacén');
+
+  // Vista ejecutiva especializada, ordenada y completa para Tableros y Protecciones
+  if (esCategoriaTablerosProtecciones(m)) {
+    const res = resumenAsignacionesFrente(m, contratoDeFrente);
+    const pctMarcado = res.total > 0 ? Math.round((res.marcados / res.total) * 100) : 0;
+
+    const chipsResumenHtml = res.total <= 0
+      ? `<div style="font-size:12.5px;color:var(--texto-mute);padding:8px 0">Este artículo se encuentra actualmente con <b>0 unidades</b> en bodega.</div>`
+      : `
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          ${res.porFrente.map((pf) => `
+            <div style="display:flex;align-items:center;gap:8px;padding:7px 11px;border-radius:10px;background:rgba(0,200,255,0.1);border:1px solid rgba(0,200,255,0.34)">
+              <div style="font-weight:800;color:#e0f2fe;font-size:13px">🏗 Frente ${esc(pf.frente)}</div>
+              ${pf.contrato ? `<span class="tb-contrato-tag">${esc(pf.contrato)}</span>` : ''}
+              <span style="font-size:12px;font-weight:800;color:#38bdf8;background:rgba(2,132,199,0.22);padding:1px 8px;border-radius:999px">${pf.cantidad} ${pf.cantidad === 1 ? 'und' : 'unds'}</span>
+            </div>
+          `).join('')}
+          ${res.libres > 0 ? `
+            <div style="display:flex;align-items:center;gap:8px;padding:7px 11px;border-radius:10px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3)">
+              <div style="font-weight:700;color:#a7f3d0;font-size:13px">🟢 Libre en almacén</div>
+              <span style="font-size:12px;font-weight:800;color:#6ee7b7;background:rgba(16,185,129,0.2);padding:1px 8px;border-radius:999px">${res.libres} ${res.libres === 1 ? 'und' : 'unds'}</span>
+            </div>
+          ` : ''}
+        </div>`;
+
+    const filasDetalleHtml = res.slots.length === 0
+      ? `<div style="padding:18px;text-align:center;color:var(--texto-mute);font-size:12.5px">No hay unidades físicas en stock en este momento.</div>`
+      : res.slots.map((s) => {
+        const contrato = s.frente ? (contratoDeFrente(s.frente) || s.contrato || '') : '';
+        const metaAutor = (s.asignadoPor || s.fechaAsignacion)
+          ? `<div style="font-size:10.5px;color:#64748b;margin-top:2px">${s.asignadoPor ? ('Marcado por ' + esc(s.asignadoPor)) : ''}${s.asignadoPor && s.fechaAsignacion ? ' · ' : ''}${s.fechaAsignacion ? fmtFecha(s.fechaAsignacion) : ''}</div>`
+          : '';
+        return `
+          <div style="display:grid;grid-template-columns:96px 1fr auto;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:${s.frente ? 'linear-gradient(90deg, rgba(0,200,255,0.11), rgba(30,58,138,0.14))' : 'rgba(255,255,255,0.025)'};border:1px solid ${s.frente ? 'rgba(0,200,255,0.34)' : 'rgba(255,255,255,0.08)'}">
+            <div>
+              <span class="tb-unit-num" style="${s.frente ? 'background:rgba(0,200,255,0.22);color:#e0f2fe' : 'background:rgba(16,185,129,0.18);color:#a7f3d0'}">UNIDAD #${s.slot}</span>
+            </div>
+            <div style="min-width:0">
+              ${s.frente
+                ? `<div style="font-size:13.5px;font-weight:800;color:#fff">🏗 Destino: <span style="color:#7dd3fc">Frente ${esc(s.frente)}</span></div>`
+                : `<div style="font-size:13px;font-weight:700;color:#6ee7b7">🟢 Disponible en bodega (Sin frente asignado)</div>`}
+              ${s.detalle ? `<div style="font-size:12px;color:#cbd5e1;margin-top:2px">📍 ${esc(s.detalle)}</div>` : ''}
+              ${metaAutor}
+            </div>
+            <div style="text-align:right">
+              ${s.frente
+                ? (contrato
+                  ? `<span class="tb-contrato-tag" style="font-size:11px;padding:3px 9px">${esc(contrato)}</span>`
+                  : `<span class="tb-pill-marcado">Reservado</span>`)
+                : `<span class="tb-pill-libre">Libre</span>`}
+            </div>
+          </div>`;
+      }).join('');
+
+    abrirModal('⚡ Ficha Ejecutiva de Stock y Destinos en Obra', `
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <!-- Cabecera técnica del artículo -->
+        <div style="background:linear-gradient(135deg, rgba(0,200,255,0.1), rgba(15,23,42,0.85));border:1px solid rgba(0,200,255,0.28);border-radius:13px;padding:14px 16px">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+            <div>
+              <div style="font-size:10.5px;font-weight:800;letter-spacing:0.9px;color:#38bdf8;text-transform:uppercase;margin-bottom:3px">⚡ ${esc(m.categoria || 'Tableros y Protección')} · ${esc(m.clase || 'General')}</div>
+              <div style="font-size:17px;font-weight:800;color:#fff;line-height:1.3">${esc(m.nombre || '-')}</div>
+            </div>
+            <span style="font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12)">${estTxt}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px 14px;margin-top:11px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08);font-size:12px">
+            <div><span style="color:var(--texto-mute)">Código:</span> <b style="color:#e2e8f0">${esc(m.codigo || '-')}</b></div>
+            <div><span style="color:var(--texto-mute)">Ubicación bodega:</span> <b style="color:#e2e8f0">${esc(m.ubicacion || 'Almacén principal')}</b></div>
+            <div><span style="color:var(--texto-mute)">Stock mínimo:</span> <b style="color:#e2e8f0">${m.minimo ? (fmtNum(m.minimo) + ' ' + esc(m.unidad || 'unidad')) : '-'}</b></div>
+          </div>
+          ${m.nota ? `<div style="margin-top:8px;font-size:12px;color:#cbd5e1"><span style="color:var(--texto-mute)">Nota general:</span> ${esc(m.nota)}</div>` : ''}
+        </div>
+
+        <!-- KPIs de disponibilidad y pre-asignación -->
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:9px">
+          <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.1);border-radius:11px;padding:10px 12px;text-align:center">
+            <div style="font-size:11px;color:var(--texto-mute);font-weight:600">Total en Almacén</div>
+            <div style="font-size:21px;font-weight:800;color:#fff;margin-top:2px">${res.total}</div>
+            <div style="font-size:10.5px;color:#94a3b8">${esc(m.unidad || 'unidades')}</div>
+          </div>
+          <div style="background:rgba(0,200,255,0.08);border:1px solid rgba(0,200,255,0.3);border-radius:11px;padding:10px 12px;text-align:center">
+            <div style="font-size:11px;color:#7dd3fc;font-weight:700">Marcados con Frente</div>
+            <div style="font-size:21px;font-weight:800;color:#38bdf8;margin-top:2px">${res.marcados}</div>
+            <div style="font-size:10.5px;color:#bae6fd">${pctMarcado}% pre-asignado</div>
+          </div>
+          <div style="background:rgba(16,185,129,0.07);border:1px solid rgba(16,185,129,0.28);border-radius:11px;padding:10px 12px;text-align:center">
+            <div style="font-size:11px;color:#6ee7b7;font-weight:700">Libres / Sin Marcar</div>
+            <div style="font-size:21px;font-weight:800;color:#34d399;margin-top:2px">${res.libres}</div>
+            <div style="font-size:10.5px;color:#a7f3d0">disponibles en stock</div>
+          </div>
+        </div>
+
+        <!-- Resumen agrupado por Frente y Contrato -->
+        <div style="background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.08);border-radius:11px;padding:11px 13px">
+          <div style="font-size:11.5px;font-weight:800;color:#93c5fd;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px">📊 Distribución por Frente y Contrato</div>
+          ${chipsResumenHtml}
+        </div>
+
+        <!-- Desglose ordenado unidad por unidad -->
+        <div style="background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.08);border-radius:11px;padding:11px 13px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap">
+            <span style="font-size:11.5px;font-weight:800;color:#93c5fd;text-transform:uppercase;letter-spacing:0.5px">🔢 Desglose Unidad por Unidad (${res.total})</span>
+            <span style="font-size:11px;color:var(--texto-mute)">Stock físico actual en bodega</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:7px;max-height:36vh;overflow-y:auto;padding-right:3px">
+            ${filasDetalleHtml}
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-acciones" style="margin-top:14px;flex-wrap:wrap">
+        <button type="button" class="btn-ghost" id="ficha-imprimir-tablero" style="margin-right:auto">🖨️ Imprimir ficha PDF</button>
+        ${puedeEditar() ? `<button type="button" class="btn-ghost" id="ficha-editar-frentes" style="border-color:rgba(0,200,255,0.45);color:#7dd3fc">🎯 Editar asignación de frentes</button>` : ''}
+        <button type="button" class="btn-primary" id="ficha-cerrar">Cerrar</button>
+      </div>`, '660px');
+
+    if ($('#ficha-imprimir-tablero')) {
+      $('#ficha-imprimir-tablero').addEventListener('click', () => {
+        imprimir(docFichaDestinosTablero(m), 'Destinos_' + (m.nombre || 'Tablero'));
+      });
+    }
+    if ($('#ficha-editar-frentes')) {
+      $('#ficha-editar-frentes').addEventListener('click', () => {
+        cerrarModal();
+        modalAsignarFrentesMaterial(m.id);
+      });
+    }
+    $('#ficha-cerrar').addEventListener('click', cerrarModal);
+    return;
+  }
+
   const mpr = obtenerMetrosPorRollo(m);
   const tieneRollo = soportaConversionRolloMetro(m);
   const dRollo = tieneRollo ? desglosarRollosYMetros(m) : null;
@@ -2839,6 +3438,365 @@ function modalFichaMaterialLectura(id) {
     $('#ficha-ver-traza').addEventListener('click', () => { cerrarModal(); modalTrazabilidad(m.id); });
   }
   $('#ficha-cerrar').addEventListener('click', cerrarModal);
+}
+
+/**
+ * Editor cómodo e intuitivo (doble clic del Administrador) para marcar a qué Frente de Obra
+ * va cada unidad en stock de Tableros y Protecciones.
+ */
+function modalAsignarFrentesMaterial(id) {
+  if (!exigirPermisoEdicion()) return;
+  const m = estado.materiales.find((x) => x.id === id);
+  if (!m) return;
+
+  const slotsOriginales = normalizarAsignacionesFrente(m);
+  const slotsEdit = slotsOriginales.map((s) => ({ ...s }));
+
+  const opcionesFrentesAsignacion = (sel) => {
+    const contratos = obtenerContratos();
+    const selUp = String(sel || '').toUpperCase().trim();
+    let encontrado = !selUp;
+    let h = `<option value="">🟢 Libre en almacén (Sin frente)</option>`;
+    for (const c in contratos) {
+      h += `<optgroup label="${esc(c)}">`;
+      for (const f of contratos[c]) {
+        const fUp = String(f).toUpperCase().trim();
+        const isSel = fUp === selUp;
+        if (isSel) encontrado = true;
+        h += `<option value="${esc(f)}" ${isSel ? 'selected' : ''}>🏗 Frente ${esc(f)}</option>`;
+      }
+      h += `</optgroup>`;
+    }
+    if (!encontrado && selUp) {
+      h += `<optgroup label="Frente guardado"><option value="${esc(selUp)}" selected>🏗 Frente ${esc(selUp)}</option></optgroup>`;
+    }
+    return h;
+  };
+
+  iniciarVentanaTrabajo('🎯');
+  abrirModal(`🎯 Marcar Frente por Unidad — ${m.nombre}`, `
+    <div style="display:flex;flex-direction:column;gap:11px">
+      <!-- Barra superior con datos rápidos y accesos directos a otras acciones del ítem -->
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;border-radius:11px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.09)">
+        <div style="min-width:0">
+          <div style="font-size:14.5px;font-weight:800;color:#fff">${esc(m.nombre)}</div>
+          <div style="font-size:11.5px;color:var(--texto-mute);margin-top:2px">
+            Código: <b style="color:#cbd5e1">${esc(m.codigo || '-')}</b> · Clase: <b style="color:#cbd5e1">${esc(m.clase || '-')}</b> · Bodega: <b style="color:#cbd5e1">${esc(m.ubicacion || '-')}</b>
+          </div>
+        </div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button type="button" class="btn-ghost" id="asig-ir-ficha" title="Ver cómo lo visualizan los demás usuarios en el ojito" style="font-size:11.5px;padding:5px 9px">👁 Vista previa</button>
+          <button type="button" class="btn-ghost" id="asig-ir-mov" title="Registrar entrada, salida o devolución" style="font-size:11.5px;padding:5px 9px">⇄ Movimiento</button>
+          <button type="button" class="btn-ghost" id="asig-ir-editar" title="Editar nombre, código, cantidad o mínimo del material" style="font-size:11.5px;padding:5px 9px">✎ Editar ítem</button>
+        </div>
+      </div>
+
+      <!-- Indicadores en tiempo real -->
+      <div id="asig-kpis-live" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+
+      ${slotsEdit.length === 0 ? `
+        <div style="padding:22px 16px;text-align:center;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.3);border-radius:11px;color:#fde68a;font-size:13px;line-height:1.6">
+          ⚠️ Este artículo tiene actualmente <b>0 unidades en stock</b> en el almacén.<br>
+          Cuando ingresen unidades al stock podrás marcar aquí hacia qué frente va cada una.
+        </div>
+      ` : `
+        <!-- Herramientas rápidas: Asignación en lote + Crear nuevo frente + Limpiar -->
+        <div style="display:flex;flex-direction:column;gap:8px;padding:9px 11px;border-radius:10px;background:rgba(0,200,255,0.05);border:1px solid rgba(0,200,255,0.2)">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+            ${slotsEdit.length > 1 ? `
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1">
+                <span style="font-size:11.5px;font-weight:700;color:#7dd3fc;white-space:nowrap">⚡ Asignar rápido:</span>
+                <input type="number" id="asig-lote-cant" min="1" max="${slotsEdit.length}" value="1" style="width:64px;padding:5px 7px;font-size:12px" title="Cantidad de unidades libres a marcar" />
+                <span style="font-size:11.5px;color:var(--texto-dim)">und. libres a</span>
+                <select id="asig-lote-frente" style="min-width:165px;flex:1;max-width:230px;padding:5px 8px;font-size:12px">${opcionesFrentesAsignacion('')}</select>
+                <button type="button" class="btn-primary" id="asig-lote-aplicar" style="font-size:11.5px;padding:5px 11px">Aplicar</button>
+              </div>
+            ` : `<span style="font-size:12px;color:#bae6fd;font-weight:600">Elige abajo el frente destino para esta unidad en almacén:</span>`}
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn-ghost" id="asig-btn-nuevo-frente" style="font-size:11.5px;padding:5px 9px;border-color:rgba(0,200,255,0.35);color:#00c8ff">+ Frente</button>
+              <button type="button" class="btn-ghost" id="asig-btn-limpiar-todo" style="font-size:11.5px;padding:5px 9px;color:#fda4af;border-color:rgba(244,63,94,0.35)" title="Dejar todas las unidades libres sin frente">↺ Limpiar</button>
+            </div>
+          </div>
+
+          <!-- Creador rápido de Frente / Contrato sin salir de la ventana -->
+          <div id="asig-creador-frente" hidden style="padding:10px 12px;background:rgba(4,18,43,0.92);border:1px solid rgba(0,200,255,0.32);border-radius:9px">
+            <div style="font-size:12px;font-weight:700;color:#00c8ff;margin-bottom:7px">➕ Crear nuevo Frente / Contrato</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end">
+              <div>
+                <label style="font-size:11px;color:var(--texto-dim);display:block;margin-bottom:3px">Contrato</label>
+                <select id="asig-nf-contrato" style="width:100%;font-size:12px;padding:6px 8px"></select>
+              </div>
+              <div id="asig-nf-nuevo-c-wrap" style="display:none">
+                <label style="font-size:11px;color:var(--texto-dim);display:block;margin-bottom:3px">Nombre del contrato</label>
+                <input type="text" id="asig-nf-nuevo-c" placeholder="Ej: Contrato 4" style="width:100%;font-size:12px;padding:6px 8px" />
+              </div>
+              <div>
+                <label style="font-size:11px;color:var(--texto-dim);display:block;margin-bottom:3px">Nombre o N° de Frente</label>
+                <input type="text" id="asig-nf-nombre" placeholder="Ej: 12, Torre, Pista..." style="width:100%;font-size:12px;padding:6px 8px" />
+              </div>
+              <div style="display:flex;gap:6px">
+                <button type="button" class="btn-primary" id="asig-nf-guardar" style="font-size:11.5px;padding:6px 11px">Guardar</button>
+                <button type="button" class="btn-ghost" id="asig-nf-cancelar" style="font-size:11.5px;padding:6px 9px">Cancelar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Lista cómoda unidad por unidad -->
+        <div class="asig-editor-list" id="asig-lista-unidades"></div>
+      `}
+    </div>
+
+    <div class="modal-acciones" style="margin-top:14px">
+      <button type="button" class="btn-ghost" id="asig-minimizar" title="Estacionar en la barra inferior">▬ Minimizar</button>
+      <button type="button" class="btn-ghost" id="asig-cancelar">Cancelar</button>
+      ${slotsEdit.length > 0 ? `<button type="button" class="btn-primary" id="asig-guardar">💾 Guardar asignación de frentes</button>` : ''}
+    </div>`, '720px');
+
+  const vActual = ventanas.activa;
+
+  const actualizarKpisLive = () => {
+    const kpiBox = $('#asig-kpis-live');
+    if (!kpiBox) return;
+    const total = slotsEdit.length;
+    const marcados = slotsEdit.filter((s) => !!s.frente).length;
+    const libres = Math.max(0, total - marcados);
+    kpiBox.innerHTML = `
+      <div style="padding:7px 10px;border-radius:9px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.09);display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:11.5px;color:var(--texto-dim)">📦 En stock</span>
+        <b style="font-size:15px;color:#fff">${total}</b>
+      </div>
+      <div style="padding:7px 10px;border-radius:9px;background:rgba(0,200,255,0.09);border:1px solid rgba(0,200,255,0.3);display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:11.5px;color:#7dd3fc;font-weight:600">🎯 Marcados</span>
+        <b style="font-size:15px;color:#38bdf8">${marcados}</b>
+      </div>
+      <div style="padding:7px 10px;border-radius:9px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.28);display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:11.5px;color:#6ee7b7;font-weight:600">🟢 Libres</span>
+        <b style="font-size:15px;color:#34d399">${libres}</b>
+      </div>`;
+  };
+
+  const renderFilasUnidades = () => {
+    const cont = $('#asig-lista-unidades');
+    if (!cont) return;
+    cont.innerHTML = slotsEdit.map((s, idx) => {
+      const contrato = s.frente ? (contratoDeFrente(s.frente) || s.contrato || '') : '';
+      return `
+        <div class="asig-row-card ${s.frente ? 'con-frente' : ''}" data-slot-idx="${idx}">
+          <div style="display:flex;flex-direction:column;gap:2px">
+            <span class="tb-unit-num" style="text-align:center;${s.frente ? 'background:rgba(0,200,255,0.22);color:#e0f2fe' : ''}">Unidad #${idx + 1}</span>
+            <span class="asig-row-contrato" style="font-size:10px;color:#93c5fd;text-align:center;min-height:13px">${esc(contrato)}</span>
+          </div>
+          <div>
+            <select class="asig-sel-frente" style="width:100%;font-size:12.5px;padding:7px 8px;font-weight:${s.frente ? '700' : '500'}">
+              ${opcionesFrentesAsignacion(s.frente)}
+            </select>
+          </div>
+          <div>
+            <input type="text" class="asig-inp-detalle" value="${esc(s.detalle || '')}" placeholder="Detalle opcional (ej: Piso 2, Cuarto bombas...)" style="width:100%;font-size:12px;padding:7px 9px" />
+          </div>
+          <button type="button" class="btn-icon peligro asig-btn-limpiar-fila" title="Dejar libre esta unidad" style="width:32px;height:32px">✕</button>
+        </div>`;
+    }).join('');
+
+    cont.querySelectorAll('.asig-row-card').forEach((row) => {
+      const idx = Number(row.dataset.slotIdx);
+      const selF = row.querySelector('.asig-sel-frente');
+      const inpD = row.querySelector('.asig-inp-detalle');
+      const lblC = row.querySelector('.asig-row-contrato');
+      const btnClr = row.querySelector('.asig-btn-limpiar-fila');
+
+      selF.addEventListener('change', () => {
+        const val = String(selF.value || '').toUpperCase().trim();
+        slotsEdit[idx].frente = val;
+        slotsEdit[idx].contrato = val ? contratoDeFrente(val) : '';
+        row.classList.toggle('con-frente', !!val);
+        selF.style.fontWeight = val ? '700' : '500';
+        const numBadge = row.querySelector('.tb-unit-num');
+        if (numBadge) {
+          numBadge.style.background = val ? 'rgba(0,200,255,0.22)' : '';
+          numBadge.style.color = val ? '#e0f2fe' : '';
+        }
+        if (lblC) lblC.textContent = slotsEdit[idx].contrato || '';
+        actualizarKpisLive();
+      });
+
+      inpD.addEventListener('input', () => {
+        slotsEdit[idx].detalle = inpD.value;
+      });
+
+      btnClr.addEventListener('click', () => {
+        slotsEdit[idx].frente = '';
+        slotsEdit[idx].contrato = '';
+        slotsEdit[idx].detalle = '';
+        selF.value = '';
+        inpD.value = '';
+        row.classList.remove('con-frente');
+        selF.style.fontWeight = '500';
+        const numBadge = row.querySelector('.tb-unit-num');
+        if (numBadge) {
+          numBadge.style.background = '';
+          numBadge.style.color = '';
+        }
+        if (lblC) lblC.textContent = '';
+        actualizarKpisLive();
+      });
+    });
+  };
+
+  actualizarKpisLive();
+  renderFilasUnidades();
+
+  // Asignación rápida en lote a unidades libres
+  if ($('#asig-lote-aplicar')) {
+    $('#asig-lote-aplicar').addEventListener('click', () => {
+      const cantLote = Math.max(1, parseInt(($('#asig-lote-cant') || {}).value, 10) || 1);
+      const frenteLote = String((($('#asig-lote-frente') || {}).value) || '').toUpperCase().trim();
+      if (!frenteLote) {
+        toast('Elige primero a qué frente deseas asignar las unidades', 'error');
+        return;
+      }
+      let aplicadas = 0;
+      for (let i = 0; i < slotsEdit.length && aplicadas < cantLote; i++) {
+        if (!slotsEdit[i].frente) {
+          slotsEdit[i].frente = frenteLote;
+          slotsEdit[i].contrato = contratoDeFrente(frenteLote);
+          aplicadas++;
+        }
+      }
+      if (aplicadas === 0) {
+        toast('Todas las unidades ya tienen frente asignado. Limpia alguna fila o cámbiala directamente abajo.', 'error');
+        return;
+      }
+      renderFilasUnidades();
+      actualizarKpisLive();
+      toast(`⚡ ${aplicadas} unidad(es) marcada(s) para Frente ${frenteLote}`, 'ok');
+    });
+  }
+
+  // Limpiar todas las marcas
+  if ($('#asig-btn-limpiar-todo')) {
+    $('#asig-btn-limpiar-todo').addEventListener('click', () => {
+      const hayMarcas = slotsEdit.some((s) => s.frente || s.detalle);
+      if (!hayMarcas) return;
+      if (!confirm('¿Dejar todas las unidades de este artículo como Libres (sin frente asignado)?')) return;
+      slotsEdit.forEach((s) => {
+        s.frente = '';
+        s.contrato = '';
+        s.detalle = '';
+      });
+      renderFilasUnidades();
+      actualizarKpisLive();
+    });
+  }
+
+  // Crear nuevo Frente / Contrato inline
+  const boxNuevoFrente = $('#asig-creador-frente');
+  if ($('#asig-btn-nuevo-frente') && boxNuevoFrente) {
+    const poblarContratosModal = () => {
+      const selC = $('#asig-nf-contrato');
+      if (!selC) return;
+      const contratos = obtenerContratos();
+      selC.innerHTML = Object.keys(contratos).map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('') +
+        `<option value="__NUEVO__">+ Crear nuevo contrato...</option>`;
+      const wrapNC = $('#asig-nf-nuevo-c-wrap');
+      if (wrapNC) wrapNC.style.display = 'none';
+      selC.onchange = () => {
+        if (wrapNC) wrapNC.style.display = selC.value === '__NUEVO__' ? 'block' : 'none';
+      };
+    };
+
+    $('#asig-btn-nuevo-frente').addEventListener('click', () => {
+      boxNuevoFrente.hidden = !boxNuevoFrente.hidden;
+      if (!boxNuevoFrente.hidden) {
+        poblarContratosModal();
+        $('#asig-nf-nombre')?.focus();
+      }
+    });
+    $('#asig-nf-cancelar')?.addEventListener('click', () => { boxNuevoFrente.hidden = true; });
+    $('#asig-nf-guardar')?.addEventListener('click', () => {
+      const selC = $('#asig-nf-contrato');
+      const nombreContrato = selC.value === '__NUEVO__'
+        ? (($('#asig-nf-nuevo-c') || {}).value || '').trim()
+        : selC.value;
+      const nombreFrente = (($('#asig-nf-nombre') || {}).value || '').trim();
+      try {
+        const creado = agregarFrenteAContrato(nombreContrato, nombreFrente);
+        boxNuevoFrente.hidden = true;
+        if ($('#asig-nf-nombre')) $('#asig-nf-nombre').value = '';
+        if ($('#asig-nf-nuevo-c')) $('#asig-nf-nuevo-c').value = '';
+        if ($('#asig-lote-frente')) {
+          $('#asig-lote-frente').innerHTML = opcionesFrentesAsignacion(creado.frente);
+          $('#asig-lote-frente').value = creado.frente;
+        }
+        renderFilasUnidades();
+        toast(`Frente ${creado.frente} agregado a ${creado.contrato}`, 'ok');
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  }
+
+  // Accesos directos superiores
+  if ($('#asig-ir-ficha')) {
+    $('#asig-ir-ficha').addEventListener('click', () => {
+      cerrarVentana(vActual);
+      modalFichaMaterialLectura(m.id);
+    });
+  }
+  if ($('#asig-ir-mov')) {
+    $('#asig-ir-mov').addEventListener('click', () => {
+      cerrarVentana(vActual);
+      modalMovimiento(m.id);
+    });
+  }
+  if ($('#asig-ir-editar')) {
+    $('#asig-ir-editar').addEventListener('click', () => {
+      cerrarVentana(vActual);
+      modalMaterial(m.id);
+    });
+  }
+
+  if ($('#asig-minimizar')) $('#asig-minimizar').addEventListener('click', minimizarModal);
+  $('#asig-cancelar').addEventListener('click', () => cerrarVentana(vActual));
+
+  if ($('#asig-guardar')) {
+    $('#asig-guardar').addEventListener('click', async () => {
+      const btn = $('#asig-guardar');
+      btn.disabled = true;
+      btn.textContent = 'Guardando...';
+      const ahoraIso = new Date().toISOString();
+      const autor = nombreUsuario();
+      const payload = slotsEdit.map((s, idx) => {
+        const prev = slotsOriginales[idx] || {};
+        const frenteUp = String(s.frente || '').toUpperCase().trim();
+        const detLimpio = String(s.detalle || '').trim();
+        const cambio = (frenteUp !== String(prev.frente || '').toUpperCase().trim()) ||
+          (detLimpio !== String(prev.detalle || '').trim());
+        const tieneMarca = !!(frenteUp || detLimpio);
+        return {
+          slot: idx + 1,
+          frente: frenteUp,
+          contrato: frenteUp ? (contratoDeFrente(frenteUp) || s.contrato || '') : '',
+          detalle: detLimpio,
+          asignadoPor: tieneMarca ? (cambio ? autor : (prev.asignadoPor || autor)) : '',
+          fechaAsignacion: tieneMarca ? (cambio ? ahoraIso : (prev.fechaAsignacion || ahoraIso)) : ''
+        };
+      });
+      try {
+        await actualizarAsignacionesFrente(m.id, payload);
+        if (payload.some((p) => p.frente || p.detalle)) {
+          invTablerosDesplegados.add(m.id);
+        }
+        toast('Asignación de frentes guardada correctamente', 'ok');
+        cerrarVentana(vActual);
+      } catch (err) {
+        toast('Error al guardar asignación: ' + err.message, 'error');
+        btn.disabled = false;
+        btn.textContent = '💾 Guardar asignación de frentes';
+      }
+    });
+  }
 }
 
 // Menu contextual al hacer doble clic en un material.
@@ -3428,6 +4386,10 @@ function modalMovimiento(materialId) {
       selUniEl.innerHTML = '';
       infoRolloEl.textContent = '';
     }
+    if (esCategoriaTablerosProtecciones(mat)) {
+      const avisoTb = textoAvisoDestinosTablero(mat, (($('#mv-frente') || {}).value || ''), tipoSel === 'salida' ? (parseFloat(inpCantEl.value) || 0) : 0);
+      infoRolloEl.textContent = avisoTb;
+    }
   };
 
   const actualizarTitMov = () => {
@@ -3449,7 +4411,7 @@ function modalMovimiento(materialId) {
     } else {
       cont.innerHTML = `<label>Frente de obra (opcional)</label>${frenteSelectHtml('mv-frente', '')}`;
     }
-    if ($('#mv-frente')) $('#mv-frente').addEventListener('change', actualizarTitMov);
+    if ($('#mv-frente')) $('#mv-frente').addEventListener('change', () => { actualizarTitMov(); actualizarSelectorUnidadMov(false); });
     actualizarTitMov();
     actualizarSelectorUnidadMov(false);
   };
@@ -3497,7 +4459,8 @@ function modalMovimiento(materialId) {
         responsable: $('#mv-responsable').value.trim(),
         nota: $('#mv-nota').value.trim(),
         usuario: nombreUsuario(),
-        fecha: ($('#mv-fecha') && $('#mv-fecha').dataset.tocado === '1') ? new Date($('#mv-fecha').value).toISOString() : null
+        fecha: ($('#mv-fecha') && $('#mv-fecha').dataset.tocado === '1') ? new Date($('#mv-fecha').value).toISOString() : null,
+        materialSnapshot: esCategoriaTablerosProtecciones(mat) ? mat : null
       });
       toast('Movimiento registrado', 'ok'); cerrarVentana(vActual);
     } catch (e) { toast('Error: ' + e.message, 'error'); }
@@ -4882,6 +5845,9 @@ function modalOrden(tipoInicial, precarga) {
 
   const textoHintRolloItem = (it) => {
     const m = it.materialId ? estado.materiales.find((x) => x.id === it.materialId) : null;
+    if (m && esCategoriaTablerosProtecciones(m)) {
+      return textoAvisoDestinosTablero(m, (($('#o-frente') || {}).value || ''), tipo === 'salida' ? (parseFloat(it.cantidad) || 0) : 0);
+    }
     if (!m || !soportaConversionRolloMetro(m)) return '';
     const mpr = obtenerMetrosPorRollo(m);
     const uElegida = (it.unidad === 'metro' || it.unidad === 'rollo') ? it.unidad : m.unidad;
@@ -4904,7 +5870,7 @@ function modalOrden(tipoInicial, precarga) {
       const uSel = esDual
         ? ((it.unidad === 'metro' || it.unidad === 'rollo') ? it.unidad : matRow.unidad)
         : (matRow ? matRow.unidad : '');
-      const hintTxt = esDual ? textoHintRolloItem(it) : '';
+      const hintTxt = textoHintRolloItem(it);
       return `
       <div class="orden-item-row${mostrarChkDev ? ' con-req-dev' : ''}" data-row="${it._id}">
         <div class="mat-picker">
@@ -5050,6 +6016,19 @@ function modalOrden(tipoInicial, precarga) {
     const el = $('#' + cid);
     if (el) { el.addEventListener('change', persistir); el.addEventListener('input', persistir); }
   });
+  // Al cambiar el frente, refrescar los avisos de destinos reservados (Tableros y Protecciones).
+  if ($('#o-frente')) {
+    $('#o-frente').addEventListener('change', () => {
+      $$('#orden-items .orden-item-row').forEach((row) => {
+        const item = estado.itemsOrden.find((x) => x._id === Number(row.dataset.row));
+        const hintEl = row.querySelector('.mat-rollo-hint');
+        if (!item || !hintEl) return;
+        const txt = textoHintRolloItem(item);
+        hintEl.textContent = txt;
+        hintEl.style.display = txt ? '' : 'none';
+      });
+    });
+  }
 
   // "Empezar de nuevo": descarta el borrador y reabre limpio.
   if ($('#o-nuevo')) $('#o-nuevo').addEventListener('click', () => { limpiarBorradorClave(clavePropia); cerrarVentana(vActual); modalOrden(tipo); });
@@ -5339,7 +6318,8 @@ function modalOrden(tipoInicial, precarga) {
         responsables: responsablesArr,
         nota: notaVal,
         usuario: nombreUsuario(), items,
-        fecha: fechaVal
+        fecha: fechaVal,
+        catalogoMaterialesMap: mapaCatalogoTableros(items)
       });
       // Actualizar estado de herramientas despachadas
       if (tipo === 'salida') {
@@ -8178,6 +9158,15 @@ function docInventario(listaMateriales, opciones = {}) {
       if (cant <= 0) badgeEst = '<span class="doc-badge-est doc-badge-cero">AGOTADO</span>';
       else if (esBajoStock(m)) badgeEst = '<span class="doc-badge-est doc-badge-bajo">BAJO</span>';
       const extraHerr = m.esHerramienta && m.serial ? `<div style="font-size:9px;color:#475569">Serial: ${esc(m.serial)}</div>` : '';
+      let extraDestinos = '';
+      if (esCategoriaTablerosProtecciones(m)) {
+        const resD = resumenAsignacionesFrente(m, contratoDeFrente);
+        if (resD.marcados > 0) {
+          const partes = resD.porFrente.map((pf) => `Fr. ${esc(pf.frente)} (${pf.cantidad})`);
+          if (resD.libres > 0) partes.push(`Libre (${resD.libres})`);
+          extraDestinos = `<div style="font-size:9px;color:#0c4a6e;font-weight:bold">Destinos: ${partes.join(', ')}</div>`;
+        }
+      }
       let cantCelda = `<b>${fmtNum(cant)}</b>`;
       let uniCelda = esc(m.unidad || 'unidad');
       if (m.unidad === 'rollo' && soportaConversionRolloMetro(m)) {
@@ -8198,7 +9187,7 @@ function docInventario(listaMateriales, opciones = {}) {
       return `<tr>
         <td class="cen">${consecutivo}</td>
         <td style="white-space:nowrap">${esc(m.codigo || '-')}</td>
-        <td><b>${esc(m.nombre || '')}</b>${extraHerr}</td>
+        <td><b>${esc(m.nombre || '')}</b>${extraHerr}${extraDestinos}</td>
         <td>${esc((m.clase || '').trim() || '-')}</td>
         <td class="num">${cantCelda}</td>
         <td>${uniCelda}</td>
@@ -10910,7 +11899,8 @@ async function ejecutarOrden(json) {
       nota: json.nota || '',
       usuario: nombreUsuario(),
       items,
-      fecha: null
+      fecha: null,
+      catalogoMaterialesMap: mapaCatalogoTableros(items)
     });
 
     if (tipo === 'salida') {
