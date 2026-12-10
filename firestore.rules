@@ -1,45 +1,277 @@
-// ============================================================
-//  Reglas de seguridad de Firestore - Inventario FVIECOM
-// ------------------------------------------------------------
-//  Estas reglas protegen los datos: SOLO usuarios con sesion
-//  iniciada (login) pueden leer y escribir el inventario.
+// ===============================================================
+// Reglas de Seguridad de Cloud Firestore - Inventario FVIECOM
+// Proyecto: almacen-rio-jmc
+// ===============================================================
 //
-//  Como aplicarlas:
-//   Consola de Firebase -> Firestore Database -> pestana "Reglas"
-//   -> pega este contenido -> "Publicar".
-// ============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: usuarios
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - uid: string (required on self-register, immutable, == {uid}, <= 128 chars)
+//   - correo: string (optional, <= 320 chars) - correo electronico del empleado
+//   - nombre: string (optional, <= 200 chars) - nombre completo visible
+//   - cargo: string (optional, <= 200 chars) - cargo o area en FVIECOM
+//   - rol: string (required, enum ['admin', 'editor', 'lector']) - nivel RBAC
+//   - activo: bool (required) - false bloquea toda lectura/escritura
+//   - creado: timestamp | string (optional, immutable para no-admins)
+//   - ultimoIngreso: timestamp | string (optional)
+//   - actualizado: timestamp | string (optional)
+//
+// Collection: materiales
+// Document ID: {doc} (auto-ID)
+// Fields (produccion + legado, actualizaciones parciales, increment, arrayUnion):
+//   - codigo, nombre, categoria, clase, cantidad, unidad, minimo, ubicacion,
+//     nota, esHerramienta, serial, marca, modelo, estadoHerr,
+//     responsableActual, frenteActual, historial, creado, actualizado, ...
+//
+// Collection: movimientos
+// Document ID: {doc} (auto-ID)
+// Fields:
+//   - tipo, materialId, materialNombre, cantidad, unidad, frente, contrato,
+//     proveedor, responsable, nota, usuario, fecha, ordenId, ordenNumero
+//
+// Collection: ordenes
+// Document ID: {doc} (auto-ID)
+// Fields:
+//   - numero, tipo, estado, frente, contrato, proveedor, responsable,
+//     responsables, nota, usuario, fecha, items, fechaRecepcion, recepcion
+//
+// Collection: kits
+// Document ID: {doc} (auto-ID)
+// Fields:
+//   - nombre, items, creado, actualizado
+//
+// Collection: categorias
+// Document ID: {doc} (auto-ID)
+// Fields:
+//   - nombre, creado
+//
+// Collection: contratos
+// Document ID: {doc} (ej. 'lista')
+// Fields:
+//   - datos (map de contratos y frentes), actualizado
+//
+// ===============================================================
 
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Cualquier usuario autenticado puede leer y escribir.
+    // ===============================================================
+    // Helper Functions (Autenticacion y RBAC)
+    // ===============================================================
+
+    // Verifica que el usuario tenga sesion activa en Firebase Auth
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Verifica si un UID corresponde al propietario super-admin del almacen
+    function isOwnerUid(uid) {
+      return uid == 'SMODdzViizcfe3MCfAXkUU8AzGm2';
+    }
+
+    // Super-Admin permanente (almacenfviecom@gmail.com)
+    function isOwner() {
+      return isSignedIn() && request.auth.uid == 'SMODdzViizcfe3MCfAXkUU8AzGm2';
+    }
+
+    // Verifica si ya existe el perfil /usuarios/{uid} del usuario autenticado
+    function hasUserDoc() {
+      return exists(/databases/$(database)/documents/usuarios/$(request.auth.uid));
+    }
+
+    // Obtiene los datos del perfil /usuarios/{uid} del usuario autenticado
+    function userDoc() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
+    // Usuario activo con permiso de lectura en tiempo real:
+    // - Permite lectura inmediata durante el primer segundo de auto-registro
+    //   (!hasUserDoc()) para evitar errores permission-denied en onSnapshot.
+    // - Bloquea inmediatamente toda lectura si un admin marco activo == false.
+    function isActiveUser() {
+      return isOwner() || (
+        isSignedIn() && (
+          !hasUserDoc() || userDoc().get('activo', true) != false
+        )
+      );
+    }
+
+    // Administrador activo (o Super-Admin propietario)
+    function isAdmin() {
+      return isOwner() || (
+        isSignedIn() &&
+        hasUserDoc() &&
+        userDoc().get('activo', true) != false &&
+        userDoc().get('rol', 'lector') == 'admin'
+      );
+    }
+
+    // Permiso de escritura sobre colecciones del inventario ('admin' o 'editor' activo)
+    function canEditInventory() {
+      return isOwner() || (
+        isSignedIn() &&
+        hasUserDoc() &&
+        userDoc().get('activo', true) != false &&
+        userDoc().get('rol', 'lector') in ['admin', 'editor']
+      );
+    }
+
+    // ===============================================================
+    // Domain Validators (aplicados tanto en create como en update)
+    // ===============================================================
+
+    function isValidTimeField(val) {
+      return val == null ||
+        val is timestamp ||
+        (val is string && val.size() <= 64);
+    }
+
+    // Valida esquema estricto, tipos y limites de tamano para /usuarios/{uid}
+    function isValidUsuario(data, uid) {
+      return data is map &&
+        data.keys().hasOnly([
+          'uid',
+          'correo',
+          'nombre',
+          'cargo',
+          'rol',
+          'activo',
+          'creado',
+          'ultimoIngreso',
+          'actualizado'
+        ]) &&
+        (!('uid' in data) || (data.uid is string && data.uid == uid && data.uid.size() <= 128)) &&
+        (!('correo' in data) || (data.correo is string && data.correo.size() <= 320)) &&
+        (!('nombre' in data) || (data.nombre is string && data.nombre.size() <= 200)) &&
+        (!('cargo' in data) || (data.cargo is string && data.cargo.size() <= 200)) &&
+        (!('rol' in data) || (data.rol is string && data.rol in ['admin', 'editor', 'lector'])) &&
+        (!('activo' in data) || (data.activo is bool)) &&
+        (!('creado' in data) || isValidTimeField(data.creado)) &&
+        (!('ultimoIngreso' in data) || isValidTimeField(data.ultimoIngreso)) &&
+        (!('actualizado' in data) || isValidTimeField(data.actualizado));
+    }
+
+    // Validacion ligera para documentos de inventario en produccion
+    // (preserva compatibilidad con campos legados, updateDoc parcial, increment y arrayUnion)
+    function isValidInventoryDoc(data) {
+      return data is map && data.size() > 0 && data.size() <= 100;
+    }
+
+    // ===============================================================
+    // Reglas por Coleccion
+    // ===============================================================
+
+    // Perfiles de usuario y control de roles (RBAC)
+    match /usuarios/{uid} {
+      // Cada usuario solo puede leer su propio perfil (proteccion de PII);
+      // los administradores pueden consultar y listar todos los perfiles.
+      allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidUsuario(request.resource.data, uid) && (
+        // 1. Perfil del Super-Admin propietario: siempre rol 'admin' y activo true
+        (isOwnerUid(uid) &&
+          (isOwner() || isAdmin()) &&
+          request.resource.data.get('rol', '') == 'admin' &&
+          request.resource.data.get('activo', false) == true) ||
+        // 2. Alta gestionada por un administrador para otro usuario
+        (!isOwnerUid(uid) &&
+          isAdmin() &&
+          'rol' in request.resource.data &&
+          request.resource.data.rol in ['admin', 'editor', 'lector'] &&
+          'activo' in request.resource.data &&
+          request.resource.data.activo is bool) ||
+        // 3. Auto-registro de empleados: estrictamente rol 'lector' y activo true
+        (!isOwnerUid(uid) &&
+          isSignedIn() &&
+          request.auth.uid == uid &&
+          request.resource.data.get('uid', '') == uid &&
+          request.resource.data.get('rol', '') == 'lector' &&
+          request.resource.data.get('activo', false) == true)
+      );
+
+      allow update: if isValidUsuario(request.resource.data, uid) && (
+        // 1. Super-Admin propietario: nadie puede quitarle 'admin' ni desactivarlo
+        (isOwnerUid(uid) &&
+          (isOwner() || isAdmin()) &&
+          request.resource.data.get('rol', 'admin') == 'admin' &&
+          request.resource.data.get('activo', true) == true &&
+          (!('rol' in resource.data) || ('rol' in request.resource.data)) &&
+          (!('activo' in resource.data) || ('activo' in request.resource.data))) ||
+        // 2. Gestion de roles/estado por un administrador sobre otros usuarios
+        (!isOwnerUid(uid) &&
+          isAdmin() &&
+          request.resource.data.get('rol', resource.data.get('rol', 'lector')) in ['admin', 'editor', 'lector'] &&
+          request.resource.data.get('activo', resource.data.get('activo', true)) is bool &&
+          (!('rol' in resource.data) || ('rol' in request.resource.data)) &&
+          (!('activo' in resource.data) || ('activo' in request.resource.data))) ||
+        // 3. Auto-actualizacion al iniciar sesion (ultimoIngreso, nombre, cargo, correo, actualizado)
+        //    sin permitir jamas cambiar rol, activo, uid ni creado
+        (!isOwnerUid(uid) &&
+          isSignedIn() &&
+          request.auth.uid == uid &&
+          resource.data.get('activo', true) != false &&
+          request.resource.data.get('rol', 'lector') == resource.data.get('rol', 'lector') &&
+          request.resource.data.get('activo', true) == resource.data.get('activo', true) &&
+          (!('rol' in resource.data) || ('rol' in request.resource.data)) &&
+          (!('activo' in resource.data) || ('activo' in request.resource.data)) &&
+          (!('uid' in resource.data) || request.resource.data.get('uid', '') == resource.data.uid) &&
+          (!('creado' in resource.data) || request.resource.data.get('creado', null) == resource.data.creado))
+      );
+
+      // Nadie puede eliminar el documento del Super-Admin propietario
+      allow delete: if isAdmin() && !isOwnerUid(uid);
+    }
+
+    // Colecciones del Inventario (lectura para activos, escritura solo admin/editor)
     match /materiales/{doc} {
-      allow read, write: if request.auth != null;
+      allow get, list: if isActiveUser();
+      allow create: if canEditInventory() && isValidInventoryDoc(request.resource.data);
+      allow update: if canEditInventory() && isValidInventoryDoc(request.resource.data);
+      allow delete: if canEditInventory();
     }
 
     match /movimientos/{doc} {
-      allow read, write: if request.auth != null;
+      allow get, list: if isActiveUser();
+      allow create: if canEditInventory() && isValidInventoryDoc(request.resource.data);
+      allow update: if canEditInventory() && isValidInventoryDoc(request.resource.data);
+      allow delete: if canEditInventory();
     }
 
     match /ordenes/{doc} {
-      allow read, write: if request.auth != null;
+      allow get, list: if isActiveUser();
+      allow create: if canEditInventory() && isValidInventoryDoc(request.resource.data);
+      allow update: if canEditInventory() && isValidInventoryDoc(request.resource.data);
+      allow delete: if canEditInventory();
     }
 
     match /kits/{doc} {
-      allow read, write: if request.auth != null;
+      allow get, list: if isActiveUser();
+      allow create: if canEditInventory() && isValidInventoryDoc(request.resource.data);
+      allow update: if canEditInventory() && isValidInventoryDoc(request.resource.data);
+      allow delete: if canEditInventory();
     }
 
     match /categorias/{doc} {
-      allow read, write: if request.auth != null;
+      allow get, list: if isActiveUser();
+      allow create: if canEditInventory() && isValidInventoryDoc(request.resource.data);
+      allow update: if canEditInventory() && isValidInventoryDoc(request.resource.data);
+      allow delete: if canEditInventory();
     }
 
     match /contratos/{doc} {
-      allow read, write: if request.auth != null;
+      allow get, list: if isActiveUser();
+      allow create: if canEditInventory() && isValidInventoryDoc(request.resource.data);
+      allow update: if canEditInventory() && isValidInventoryDoc(request.resource.data);
+      allow delete: if canEditInventory();
     }
 
-    // Todo lo demas queda bloqueado por defecto.
+    // Denegacion por defecto para cualquier otra coleccion o subcoleccion
     match /{document=**} {
       allow read, write: if false;
     }

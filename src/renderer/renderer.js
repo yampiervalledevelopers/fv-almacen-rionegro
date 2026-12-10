@@ -19,14 +19,20 @@ import {
   escucharCategorias, agregarCategoria, eliminarCategoria,
   actualizarHerramientaDespacho,
   actualizarEstadoOrden,
-  escucharContratos, guardarContratosEnNube
-} from './db.js?v=68';
+  escucharContratos, guardarContratosEnNube,
+  PROPIETARIO_ADMIN_UID, esCuentaPropietario,
+  asegurarPerfilUsuario, escucharPerfilUsuario, escucharUsuarios, actualizarPermisoUsuario
+} from './db.js?v=83';
 
 /* ------------------------------------------------------------------ */
 /* Estado global                                                       */
 /* ------------------------------------------------------------------ */
 const estado = {
   usuario: null,
+  perfilUsuario: null,
+  usuarios: [],
+  _unsubUsuarios: null,
+  _registroPendiente: null,
   materiales: [],
   movimientos: [],
   ordenes: [],
@@ -107,6 +113,7 @@ function obtenerContratos() {
 
 // Agrega un nuevo frente a un contrato
 function agregarFrenteAContrato(nombreContrato, nombreFrente) {
+  if (!puedeEditar()) throw new Error('Modo Solo lectura: no tienes permisos para modificar contratos o frentes.');
   const c = String(nombreContrato || '').trim();
   const f = String(nombreFrente || '').toUpperCase().trim();
   if (!c) throw new Error('Ingresa o selecciona un contrato.');
@@ -132,6 +139,7 @@ function agregarFrenteAContrato(nombreContrato, nombreFrente) {
 
 // Elimina un frente de un contrato
 function eliminarFrenteDeContrato(nombreContrato, nombreFrente) {
+  if (!puedeEditar()) return;
   const c = String(nombreContrato || '').trim();
   const f = String(nombreFrente || '').toUpperCase().trim();
   const contratos = obtenerContratos();
@@ -620,6 +628,7 @@ function cerrarMenuNuevaVentana() {
   if (menuRapidoEl) { menuRapidoEl.remove(); menuRapidoEl = null; document.removeEventListener('click', cerrarMenuNuevaVentana); }
 }
 function abrirMenuNuevaVentana(anchorEl) {
+  if (!exigirPermisoEdicion()) return;
   if (menuRapidoEl) { cerrarMenuNuevaVentana(); return; }
   const m = document.createElement('div');
   m.className = 'vt-quick-menu';
@@ -1505,6 +1514,104 @@ function inyectarExtras() {
   tr.grupo-row.ord-fila-sel {
     background: rgba(0, 200, 255, 0.11) !important;
   }
+  /* --- Roles, Modo Solo Lectura y Panel de Usuarios --- */
+  .rol-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+  }
+  .rol-pill.admin {
+    background: rgba(0, 200, 255, 0.16);
+    color: #7dd3fc;
+    border: 1px solid rgba(0, 200, 255, 0.42);
+  }
+  .rol-pill.editor {
+    background: rgba(16, 185, 129, 0.16);
+    color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, 0.42);
+  }
+  .rol-pill.lector {
+    background: rgba(245, 158, 11, 0.15);
+    color: #fcd34d;
+    border: 1px solid rgba(245, 158, 11, 0.38);
+  }
+  .rol-pill.bloqueado {
+    background: rgba(244, 63, 94, 0.16);
+    color: #fda4af;
+    border: 1px solid rgba(244, 63, 94, 0.42);
+  }
+  .banner-solo-lectura {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 14px 0;
+    padding: 9px 14px;
+    border-radius: 10px;
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.32);
+    color: #fde68a;
+    font-size: 12.5px;
+  }
+  body.modo-solo-lectura .banner-solo-lectura {
+    display: flex;
+  }
+  body:not(.es-admin) .solo-admin {
+    display: none !important;
+  }
+  .solo-lectura-ver {
+    display: none !important;
+  }
+  body.modo-solo-lectura .solo-lectura-ver {
+    display: inline-flex !important;
+  }
+  body.modo-solo-lectura .topbar-multitask-btn,
+  body.modo-solo-lectura #barra-ventanas,
+  body.modo-solo-lectura .menu-item[data-vista="importar"],
+  body.modo-solo-lectura #btn-nuevo-material,
+  body.modo-solo-lectura #btn-nueva-categoria,
+  body.modo-solo-lectura #btn-escanear-ia-inv,
+  body.modo-solo-lectura #btn-nuevo-mov,
+  body.modo-solo-lectura #btn-ir-ordenes,
+  body.modo-solo-lectura [data-nueva-orden],
+  body.modo-solo-lectura #btn-escanear-ia-ord,
+  body.modo-solo-lectura #ord-btn-del-sel,
+  body.modo-solo-lectura #btn-nuevo-kit,
+  body.modo-solo-lectura #btn-nueva-herr,
+  body.modo-solo-lectura #btn-gestionar-contratos,
+  body.modo-solo-lectura .btn-ia-scan,
+  body.modo-solo-lectura .ai-fab-cam,
+  body.modo-solo-lectura #ai-chat-cam,
+  body.modo-solo-lectura [data-mov],
+  body.modo-solo-lectura [data-duplicar],
+  body.modo-solo-lectura [data-editar],
+  body.modo-solo-lectura [data-eliminar],
+  body.modo-solo-lectura [data-del-grupo],
+  body.modo-solo-lectura [data-del-mov],
+  body.modo-solo-lectura [data-recibir],
+  body.modo-solo-lectura [data-devolver-herr],
+  body.modo-solo-lectura [data-repetir],
+  body.modo-solo-lectura [data-del-orden],
+  body.modo-solo-lectura [data-usar-kit],
+  body.modo-solo-lectura [data-duplicar-kit],
+  body.modo-solo-lectura [data-editar-kit],
+  body.modo-solo-lectura [data-del-kit],
+  body.modo-solo-lectura [data-herr-editar],
+  body.modo-solo-lectura .btn-devolver-directa,
+  body.modo-solo-lectura .btn-devolver-item-orden,
+  body.modo-solo-lectura #doc-regresar-orden {
+    display: none !important;
+  }
+  @media print {
+    .banner-solo-lectura { display: none !important; }
+  }
   `;
   const style = document.createElement('style');
   style.id = 'fviecom-extra';
@@ -1534,6 +1641,10 @@ function inyectarExtras() {
   btnHerr.className = 'menu-item';
   btnHerr.dataset.vista = 'herramientas';
   btnHerr.innerHTML = '<span class="ic">🔧</span> Herramientas';
+  const btnUsuarios = document.createElement('button');
+  btnUsuarios.className = 'menu-item solo-admin';
+  btnUsuarios.dataset.vista = 'usuarios';
+  btnUsuarios.innerHTML = '<span class="ic">👥</span> Usuarios y accesos';
   if (menu && itemMov) {
     // Insertar en orden: Movimientos -> Ordenes -> Kits -> Herramientas -> Responsables -> Consumo
     itemMov.insertAdjacentElement('afterend', btnConsumo);
@@ -1543,6 +1654,11 @@ function inyectarExtras() {
     itemMov.insertAdjacentElement('afterend', btnOrdenes);
   } else if (menu) {
     menu.appendChild(btnOrdenes); menu.appendChild(btnKits); menu.appendChild(btnHerr); menu.appendChild(btnResp); menu.appendChild(btnConsumo);
+  }
+  if (menu) {
+    const itemAcerca = $('.menu-item[data-vista="acerca"]');
+    if (itemAcerca) itemAcerca.insertAdjacentElement('beforebegin', btnUsuarios);
+    else menu.appendChild(btnUsuarios);
   }
 
   // ---- Vistas nuevas ----
@@ -1722,7 +1838,54 @@ function inyectarExtras() {
       </table>
       <div id="herr-vacio" class="vacio" hidden>No hay herramientas registradas. Marca un material como herramienta al crearlo o editarlo.</div>
     </div>`;
-  if (cont) { cont.appendChild(vistaOrdenes); cont.appendChild(vistaResp); cont.appendChild(vistaConsumo); cont.appendChild(vistaKits); cont.appendChild(vistaHerr); }
+  const vistaUsuarios = document.createElement('section');
+  vistaUsuarios.className = 'vista solo-admin';
+  vistaUsuarios.id = 'vista-usuarios';
+  vistaUsuarios.hidden = true;
+  vistaUsuarios.innerHTML = `
+    <div class="barra-acciones" style="flex-wrap:wrap;justify-content:space-between">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;flex:1">
+        <input type="search" id="buscar-usuario-acc" class="input-buscar" placeholder="🔎 Buscar por nombre, cargo o correo..." style="min-width:240px" />
+      </div>
+      <button type="button" class="btn-primary" id="btn-copiar-invitacion">🔗 Copiar enlace de invitación para la empresa</button>
+    </div>
+    <div class="mov-hint">
+      👁️ <b>Control de acceso seguro:</b> Cualquier compañero de <b>FVIECOM</b> que se registre desde la pantalla de inicio entra automáticamente en modo <b>Solo lectura</b> (puede ver el inventario en tiempo real e imprimir reportes PDF, pero no editar ni borrar nada). Desde aquí puedes cambiar su permiso cuando quieras.
+    </div>
+    <div class="cards" id="usuarios-cards"></div>
+    <div class="panel sin-pad">
+      <table class="tabla" id="tabla-usuarios">
+        <thead>
+          <tr>
+            <th>Persona / Cargo</th>
+            <th>Correo electrónico</th>
+            <th>Último acceso</th>
+            <th>Nivel de permiso</th>
+            <th class="cen">Acceso</th>
+          </tr>
+        </thead>
+        <tbody id="cuerpo-usuarios"></tbody>
+      </table>
+      <div id="usuarios-vacio" class="vacio" hidden>Aún no hay otros usuarios registrados. Comparte el enlace de invitación con tu equipo.</div>
+    </div>`;
+  if (cont) {
+    const bannerLectura = document.createElement('div');
+    bannerLectura.className = 'banner-solo-lectura';
+    bannerLectura.id = 'banner-solo-lectura';
+    bannerLectura.innerHTML = `
+      <span>👁️ <b>Modo Consulta (Solo lectura)</b> — Puedes explorar el inventario en tiempo real, filtrar movimientos/consumos e imprimir informes o guardarlos en PDF.</span>
+      <span style="font-size:11.5px;opacity:0.85">Edición reservada a Almacén</span>`;
+    const topbarEl = cont.querySelector('.topbar');
+    if (topbarEl) topbarEl.insertAdjacentElement('afterend', bannerLectura);
+    else cont.prepend(bannerLectura);
+
+    cont.appendChild(vistaOrdenes);
+    cont.appendChild(vistaResp);
+    cont.appendChild(vistaConsumo);
+    cont.appendChild(vistaKits);
+    cont.appendChild(vistaHerr);
+    cont.appendChild(vistaUsuarios);
+  }
 
   // ---- Area de impresion ----
   const area = document.createElement('div');
@@ -1896,26 +2059,47 @@ $('#form-login').addEventListener('submit', async (e) => {
 
 $('#link-registro').addEventListener('click', (e) => {
   e.preventDefault();
-  abrirModal('Crear nuevo usuario', `
-    <div class="campo full" style="margin-bottom:14px"><label>Nombre completo</label>
-      <input id="reg-nombre" type="text" placeholder="Ej: Almacenista Obra JMC" /></div>
-    <div class="campo full" style="margin-bottom:14px"><label>Correo electronico</label>
+  abrirModal('Registrarse para ver el inventario', `
+    <div style="background:rgba(0,200,255,0.08);border:1px solid rgba(0,200,255,0.28);border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:12px;color:#cbd5e1;line-height:1.5">
+      👁️ Tu cuenta ingresará en modo <b>Solo lectura (Consulta)</b>: podrás ver todo el inventario en vivo, movimientos, consumos e imprimir informes PDF sin riesgo de alterar los datos de almacén.
+    </div>
+    <div class="campo full" style="margin-bottom:12px"><label>Nombre completo *</label>
+      <input id="reg-nombre" type="text" placeholder="Ej: Ing. Carlos Pérez" /></div>
+    <div class="campo full" style="margin-bottom:12px"><label>Cargo o área en FVIECOM (opcional)</label>
+      <input id="reg-cargo" type="text" placeholder="Ej: Ingeniero Residente / Coordinación / Compras" /></div>
+    <div class="campo full" style="margin-bottom:12px"><label>Correo electrónico *</label>
       <input id="reg-correo" type="email" placeholder="usuario@fviecom.com" /></div>
-    <div class="campo full"><label>Contrasena (minimo 6 caracteres)</label>
+    <div class="campo full"><label>Contraseña * (mínimo 6 caracteres)</label>
       <input id="reg-clave" type="password" placeholder="********" /></div>
     <div id="reg-error" class="login-error" hidden style="margin-top:14px"></div>
     <div class="modal-acciones">
       <button class="btn-ghost" id="reg-cancelar">Cancelar</button>
-      <button class="btn-primary" id="reg-guardar">Crear usuario</button>
+      <button class="btn-primary" id="reg-guardar">Crear cuenta</button>
     </div>`);
   $('#reg-cancelar').addEventListener('click', cerrarModal);
   $('#reg-guardar').addEventListener('click', async () => {
     const err = $('#reg-error'); err.hidden = true;
-    const correo = $('#reg-correo').value.trim();
+    const nombre = ($('#reg-nombre').value || '').trim();
+    const cargo = ($('#reg-cargo').value || '').trim();
+    const correo = ($('#reg-correo').value || '').trim();
     const clave = $('#reg-clave').value;
-    if (!correo || clave.length < 6) { err.textContent = 'Ingresa un correo valido y una contrasena de al menos 6 caracteres.'; err.hidden = false; return; }
-    try { await registrarUsuario(correo, clave, $('#reg-nombre').value.trim()); cerrarModal(); toast('Usuario creado correctamente', 'ok'); }
-    catch (e2) { err.textContent = mensajeError(e2); err.hidden = false; }
+    if (!nombre) { err.textContent = 'Por favor escribe tu nombre completo.'; err.hidden = false; return; }
+    if (!correo || clave.length < 6) { err.textContent = 'Ingresa un correo válido y una contraseña de al menos 6 caracteres.'; err.hidden = false; return; }
+    const btn = $('#reg-guardar');
+    btn.disabled = true;
+    btn.textContent = 'Creando cuenta...';
+    try {
+      estado._registroPendiente = { nombre, cargo };
+      await registrarUsuario(correo, clave, nombre);
+      cerrarModal();
+      toast('Cuenta creada correctamente. Bienvenido al inventario FVIECOM.', 'ok');
+    } catch (e2) {
+      estado._registroPendiente = null;
+      err.textContent = mensajeError(e2);
+      err.hidden = false;
+      btn.disabled = false;
+      btn.textContent = 'Crear cuenta';
+    }
   });
 });
 
@@ -1930,20 +2114,266 @@ $('#link-recuperar').addEventListener('click', async (e) => {
 $('#btn-salir').addEventListener('click', async () => { await cerrarSesion(); });
 
 /* ==================================================================
-   Sesion
+   Sesion, Roles y Control de Permisos
    ================================================================== */
 function nombreUsuario() {
+  if (estado.perfilUsuario && estado.perfilUsuario.nombre) return estado.perfilUsuario.nombre;
   return estado.usuario ? (estado.usuario.displayName || estado.usuario.email) : '';
 }
 
-alCambiarSesion((usuario) => {
+function rolActual() {
+  if (!estado.usuario) return 'lector';
+  if (esCuentaPropietario(estado.usuario)) return 'admin';
+  const r = estado.perfilUsuario && estado.perfilUsuario.rol;
+  if (r === 'admin' || r === 'editor' || r === 'lector') return r;
+  return 'lector';
+}
+
+function esAdmin() {
+  return rolActual() === 'admin';
+}
+
+function puedeEditar() {
+  const r = rolActual();
+  return r === 'admin' || r === 'editor';
+}
+
+function exigirPermisoEdicion(mensaje) {
+  if (puedeEditar()) return true;
+  toast(mensaje || '👁️ Modo Solo lectura: tu cuenta es de consulta y no puede editar ni modificar el inventario.', 'error');
+  return false;
+}
+
+function etiquetaRolInfo(rol, activo = true) {
+  if (activo === false) return { cls: 'bloqueado', texto: '🚫 Acceso bloqueado' };
+  if (rol === 'admin') return { cls: 'admin', texto: '👑 Administrador' };
+  if (rol === 'editor') return { cls: 'editor', texto: '✏️ Editor almacén' };
+  return { cls: 'lector', texto: '👁️ Solo lectura' };
+}
+
+function sincronizarSuscripcionUsuariosAdmin() {
+  if (esAdmin() && estado.usuario) {
+    if (!estado._unsubUsuarios) {
+      estado._unsubUsuarios = escucharUsuarios((lista) => {
+        estado.usuarios = lista;
+        renderUsuarios();
+      }, (err) => console.warn('Usuarios:', err.message));
+    }
+  } else if (estado._unsubUsuarios) {
+    try { estado._unsubUsuarios(); } catch (_e) {}
+    estado._unsubUsuarios = null;
+    estado.usuarios = [];
+  }
+}
+
+function aplicarModoPermisosUI() {
+  const editable = puedeEditar();
+  const admin = esAdmin();
+  document.body.classList.toggle('modo-solo-lectura', !editable);
+  document.body.classList.toggle('es-admin', admin);
+
+  // Mostrar insignia de rol debajo del nombre del usuario en la barra lateral
+  const boxDatos = $('.usuario-datos');
+  if (boxDatos && estado.usuario) {
+    let badge = document.getElementById('usuario-rol-badge');
+    if (!badge) {
+      badge = document.createElement('div');
+      badge.id = 'usuario-rol-badge';
+      badge.style.marginTop = '3px';
+      const btnSalir = document.getElementById('btn-salir');
+      if (btnSalir) boxDatos.insertBefore(badge, btnSalir);
+      else boxDatos.appendChild(badge);
+    }
+    const info = etiquetaRolInfo(rolActual(), true);
+    badge.innerHTML = `<span class="rol-pill ${info.cls}">${info.texto}</span>`;
+  }
+
+  // Si el usuario estaba en una vista exclusiva (ej. importar o usuarios) y ya no tiene ese rol, regresar al Panel general
+  const vistaActiva = $('.menu-item.active')?.dataset?.vista || '';
+  if ((!editable && vistaActiva === 'importar') || (!admin && vistaActiva === 'usuarios')) {
+    const btnDash = $('.menu-item[data-vista="dashboard"]');
+    if (btnDash) btnDash.click();
+  }
+
+  // Si pasó a modo solo lectura con modales de edición abiertos, cerrarlos limpiamente
+  if (!editable && ventanas.lista.some((w) => w.multitarea)) {
+    cerrarTodasVentanas();
+  }
+
+  sincronizarSuscripcionUsuariosAdmin();
+  if ($('#cuerpo-ordenes')) renderOrdenes();
+}
+
+function copiarInvitacionEmpresa() {
+  const urlApp = 'https://yampiervalledevelopers.github.io/fv-almacen-rionegro/';
+  const texto = [
+    '📦 *Inventario de Obra FVIECOM — Aeropuerto JMC (Rionegro)*',
+    '',
+    'Ya puedes consultar el inventario en tiempo real e imprimir informes desde el computador o celular:',
+    '🔗 ' + urlApp,
+    '',
+    '1️⃣ Abre el enlace y haz clic en *"Crear usuario"*.',
+    '2️⃣ Ingresa tu nombre, cargo, correo y crea una contraseña (mínimo 6 caracteres).',
+    '3️⃣ Tu acceso queda en modo *Solo lectura* para ver existencias, movimientos, consumos y descargar PDF.'
+  ].join('\n');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texto)
+      .then(() => toast('Invitación copiada al portapapeles. Pégala en WhatsApp o correo.', 'ok'))
+      .catch(() => prompt('Copia este mensaje para compartirlo con el equipo:', texto));
+  } else {
+    prompt('Copia este mensaje para compartirlo con el equipo:', texto);
+  }
+}
+
+function renderUsuarios() {
+  const cuerpo = $('#cuerpo-usuarios');
+  if (!cuerpo) return;
+  const q = normTxt(($('#buscar-usuario-acc') || {}).value || '');
+
+  const listaBase = (estado.usuarios || []).slice().sort((a, b) => {
+    const aProp = a.id === PROPIETARIO_ADMIN_UID ? 1 : 0;
+    const bProp = b.id === PROPIETARIO_ADMIN_UID ? 1 : 0;
+    if (aProp !== bProp) return bProp - aProp;
+    const peso = { admin: 3, editor: 2, lector: 1 };
+    const pa = peso[a.rol || 'lector'] || 1;
+    const pb = peso[b.rol || 'lector'] || 1;
+    if (pa !== pb) return pb - pa;
+    return String(a.nombre || a.correo || '').localeCompare(String(b.nombre || b.correo || ''), 'es');
+  });
+
+  const nTotal = listaBase.length;
+  const nAdmins = listaBase.filter((u) => u.activo !== false && u.rol === 'admin').length;
+  const nEditores = listaBase.filter((u) => u.activo !== false && u.rol === 'editor').length;
+  const nLectores = listaBase.filter((u) => u.activo !== false && (!u.rol || u.rol === 'lector')).length;
+
+  const cardsEl = $('#usuarios-cards');
+  if (cardsEl) {
+    cardsEl.innerHTML = `
+      ${cardHtml('Usuarios registrados', nTotal, '👥')}
+      ${cardHtml('Solo lectura', nLectores, '👁️')}
+      ${cardHtml('Editores almacén', nEditores, '✏️')}
+      ${cardHtml('Administradores', nAdmins, '👑')}`;
+  }
+
+  const filtrados = listaBase.filter((u) => {
+    if (!q) return true;
+    return normTxt([u.nombre, u.cargo, u.correo, u.rol].join(' ')).includes(q);
+  });
+
+  const vacioEl = $('#usuarios-vacio');
+  if (vacioEl) vacioEl.hidden = filtrados.length > 0;
+
+  cuerpo.innerHTML = filtrados.map((u) => {
+    const esProp = u.id === PROPIETARIO_ADMIN_UID || esCuentaPropietario(u);
+    const esMismo = estado.usuario && u.id === estado.usuario.uid;
+    const activo = esProp ? true : (u.activo !== false);
+    const rol = esProp ? 'admin' : (u.rol || 'lector');
+    const info = etiquetaRolInfo(rol, activo);
+    const ultAcceso = u.ultimoIngresoISO ? fmtFecha(u.ultimoIngresoISO) : (u.creadoISO ? fmtFecha(u.creadoISO) : 'Reciente');
+
+    const controlRol = esProp
+      ? `<span class="rol-pill admin">👑 Propietario principal (protegido)</span>`
+      : `<select class="select sel-rol-usuario" data-uid-rol="${esc(u.id)}" style="font-size:12px;padding:6px 10px;min-width:230px" ${!activo ? 'disabled' : ''}>
+          <option value="lector" ${rol === 'lector' ? 'selected' : ''}>👁️ Solo lectura (solo ver e imprimir)</option>
+          <option value="editor" ${rol === 'editor' ? 'selected' : ''}>✏️ Editor almacén (crear órdenes y editar)</option>
+          <option value="admin" ${rol === 'admin' ? 'selected' : ''}>👑 Administrador (control total + usuarios)</option>
+        </select>`;
+
+    const controlEstado = (esProp || esMismo)
+      ? `<span class="rol-pill ${info.cls}">${activo ? '● Activo' : 'Bloqueado'}</span>`
+      : `<button type="button" class="btn-ghost btn-toggle-acceso-usr" data-uid-acc="${esc(u.id)}" data-activo-actual="${activo ? '1' : '0'}" style="font-size:11.5px;padding:5px 10px;border-color:${activo ? 'rgba(244,63,94,0.45)' : 'rgba(16,185,129,0.5)'};color:${activo ? '#fda4af' : '#6ee7b7'}">
+          ${activo ? '🚫 Bloquear' : '✅ Reactivar'}
+        </button>`;
+
+    return `<tr style="${!activo ? 'opacity:0.6' : ''}">
+      <td>
+        <div style="font-weight:700;color:#fff">${esc(u.nombre || 'Sin nombre')}${esMismo ? ' <span style="color:#00c8ff;font-size:11px">(Tú)</span>' : ''}</div>
+        <div style="font-size:11.5px;color:var(--texto-mute)">${esc(u.cargo || 'Personal FVIECOM')}</div>
+      </td>
+      <td>${esc(u.correo || '-')}</td>
+      <td style="font-size:12px;color:var(--texto-dim)">${ultAcceso}</td>
+      <td>${controlRol}</td>
+      <td class="cen">${controlEstado}</td>
+    </tr>`;
+  }).join('');
+
+  cuerpo.querySelectorAll('.sel-rol-usuario').forEach((sel) => {
+    sel.addEventListener('change', async () => {
+      const uid = sel.dataset.uidRol;
+      const nuevoRol = sel.value;
+      sel.disabled = true;
+      try {
+        await actualizarPermisoUsuario(uid, { rol: nuevoRol });
+        const info = etiquetaRolInfo(nuevoRol, true);
+        toast(`Permiso actualizado a: ${info.texto}`, 'ok');
+      } catch (err) {
+        toast('Error al cambiar permiso: ' + err.message, 'error');
+        renderUsuarios();
+      } finally {
+        sel.disabled = false;
+      }
+    });
+  });
+
+  cuerpo.querySelectorAll('.btn-toggle-acceso-usr').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const uid = btn.dataset.uidAcc;
+      const estabaActivo = btn.dataset.activoActual === '1';
+      const u = (estado.usuarios || []).find((x) => x.id === uid);
+      const nom = (u && (u.nombre || u.correo)) || 'este usuario';
+      if (estabaActivo && !confirm(`¿Bloquear el acceso de "${nom}" al inventario? Podrás reactivarlo cuando quieras.`)) return;
+      btn.disabled = true;
+      try {
+        await actualizarPermisoUsuario(uid, { activo: !estabaActivo });
+        toast(!estabaActivo ? `Acceso reactivado para ${nom}` : `Acceso bloqueado para ${nom}`, 'ok');
+      } catch (err) {
+        toast('Error: ' + err.message, 'error');
+        btn.disabled = false;
+      }
+    });
+  });
+}
+
+alCambiarSesion(async (usuario) => {
   estado.usuario = usuario;
   if (usuario) {
+    // Establecer perfil provisional seguro antes de leer Firestore (propietario = admin, cualquier otro = lector)
+    estado.perfilUsuario = {
+      id: usuario.uid,
+      uid: usuario.uid,
+      correo: usuario.email || '',
+      nombre: usuario.displayName || usuario.email || '',
+      rol: esCuentaPropietario(usuario) ? 'admin' : 'lector',
+      activo: true
+    };
+    aplicarModoPermisosUI();
+
     $('#pantalla-login').hidden = true;
     $('#app').hidden = false;
     const nombre = nombreUsuario();
     $('#usuario-nombre').textContent = nombre;
     $('#usuario-avatar').textContent = (nombre || '?').charAt(0).toUpperCase();
+
+    const datosExtraReg = estado._registroPendiente || {};
+    estado._registroPendiente = null;
+    asegurarPerfilUsuario(usuario, datosExtraReg).then((perfilInicial) => {
+      if (!estado.usuario || estado.usuario.uid !== usuario.uid || !perfilInicial) return;
+      if (perfilInicial.activo === false && !esCuentaPropietario(usuario)) {
+        const errBox = $('#login-error');
+        if (errBox) {
+          errBox.textContent = 'Tu acceso al inventario está deshabilitado. Contacta al administrador de almacén.';
+          errBox.hidden = false;
+        }
+        toast('Acceso deshabilitado por el administrador', 'error');
+        cerrarSesion();
+        return;
+      }
+      estado.perfilUsuario = perfilInicial;
+      $('#usuario-nombre').textContent = nombreUsuario();
+      $('#usuario-avatar').textContent = (nombreUsuario() || '?').charAt(0).toUpperCase();
+      aplicarModoPermisosUI();
+    });
+
     iniciarSuscripciones();
     cargarInfoApp();
   } else {
@@ -1952,13 +2382,40 @@ alCambiarSesion((usuario) => {
     $('#app').hidden = true;
     estado.desuscribir.forEach((fn) => { try { fn(); } catch (e) {} });
     estado.desuscribir = [];
+    if (estado._unsubUsuarios) {
+      try { estado._unsubUsuarios(); } catch (_e) {}
+      estado._unsubUsuarios = null;
+    }
+    estado.perfilUsuario = null;
+    estado.usuarios = [];
     estado.materiales = []; estado.movimientos = []; estado.ordenes = []; estado.kits = []; estado.categorias = [];
+    document.body.classList.remove('modo-solo-lectura', 'es-admin');
   }
 });
 
 function iniciarSuscripciones() {
   estado.desuscribir.forEach((fn) => { try { fn(); } catch (e) {} });
   estado.desuscribir = [];
+
+  if (estado.usuario && estado.usuario.uid) {
+    estado.desuscribir.push(escucharPerfilUsuario(estado.usuario.uid, (perfil) => {
+      if (!perfil) return;
+      if (perfil.activo === false && !esCuentaPropietario(estado.usuario)) {
+        const errBox = $('#login-error');
+        if (errBox) {
+          errBox.textContent = 'Tu acceso al inventario fue deshabilitado por el administrador.';
+          errBox.hidden = false;
+        }
+        toast('Tu acceso fue deshabilitado por el administrador', 'error');
+        cerrarSesion();
+        return;
+      }
+      estado.perfilUsuario = perfil;
+      $('#usuario-nombre').textContent = nombreUsuario();
+      $('#usuario-avatar').textContent = (nombreUsuario() || '?').charAt(0).toUpperCase();
+      aplicarModoPermisosUI();
+    }, (err) => console.warn('Perfil usuario:', err.message)));
+  }
 
   estado.desuscribir.push(escucharMateriales((items) => {
     estado.materiales = items;
@@ -1990,8 +2447,8 @@ function iniciarSuscripciones() {
       estado.contratos = datos;
       try { localStorage.setItem(CLAVE_CONTRATOS, JSON.stringify(datos)); } catch (_e) { /* ignore */ }
       refrescarFiltrosContratos();
-    } else if (datos === null) {
-      // Si el documento aun no existe en la nube, subir la configuracion actual
+    } else if (datos === null && puedeEditar()) {
+      // Si el documento aun no existe en la nube y tiene permisos de edicion, subir la configuracion actual
       try { guardarContratosEnNube(obtenerContratos()); } catch (_e) { /* ignore */ }
     }
   }, (err) => console.warn('Firestore contratos:', err.message)));
@@ -2007,7 +2464,7 @@ const TITULOS = {
   dashboard: 'Panel general', inventario: 'Inventario', movimientos: 'Movimientos',
   ordenes: 'Ordenes', responsables: 'Responsables', consumo: 'Consumo por contrato / frente',
   kits: 'Kits (plantillas de materiales)', herramientas: 'Herramientas',
-  importar: 'Importar PDF', reportes: 'Reportes PDF', acerca: 'Acerca de'
+  importar: 'Importar PDF', reportes: 'Reportes PDF', usuarios: 'Usuarios y permisos de acceso', acerca: 'Acerca de'
 };
 function activarNavegacion() {
   $$('.menu-item').forEach((btn) => {
@@ -2147,6 +2604,7 @@ function renderListaCategorias() {
 
 // Modal para crear (y quitar) categorias personalizadas.
 function modalCategorias() {
+  if (!exigirPermisoEdicion()) return;
   abrirModal('Categorias (tipos)', `
     <p style="color:var(--texto-dim);line-height:1.6;margin-bottom:12px">Crea categorias nuevas para clasificar tus materiales (por ejemplo "Cables y Conductores"). Quedan disponibles al crear o editar un material.</p>
     <div style="display:flex;gap:8px;margin-bottom:16px">
@@ -2172,7 +2630,7 @@ function modalCategorias() {
 }
 function filaMaterialHtml(m, clase, oculto) {
   return `
-    <tr data-fila="${m.id}"${oculto ? ' hidden' : ''} title="Doble clic para mas opciones">
+    <tr data-fila="${m.id}"${oculto ? ' hidden' : ''} title="Doble clic para ver detalles u opciones">
       <td class="codigo-cel">${esc(m.codigo || '-')}</td>
       <td>${esc(m.nombre)}${esBajoStock(m) ? '<span class="badge-bajo">STOCK BAJO</span>' : ''}</td>
       <td><span class="chip">${esc(clase)}</span></td>
@@ -2181,6 +2639,7 @@ function filaMaterialHtml(m, clase, oculto) {
       <td class="der">${m.minimo ? fmtNum(m.minimo) : '-'}</td>
       <td>${esc(m.ubicacion || '-')}</td>
       <td class="cen"><div class="acciones-cel">
+        <button class="btn-icon solo-lectura-ver" title="Ver ficha detallada" data-ver-ficha="${m.id}">👁</button>
         <button class="btn-icon" title="Registrar movimiento" data-mov="${m.id}">⇄</button>
         <button class="btn-icon" title="Duplicar" data-duplicar="${m.id}">⧉</button>
         <button class="btn-icon" title="Editar" data-editar="${m.id}">✎</button>
@@ -2245,13 +2704,55 @@ function renderInventario() {
     if (invAbierto.clases.has(c)) invAbierto.clases.delete(c); else invAbierto.clases.add(c);
     renderInventario();
   }));
+  cuerpo.querySelectorAll('[data-ver-ficha]').forEach((b) => b.addEventListener('click', () => modalFichaMaterialLectura(b.dataset.verFicha)));
   cuerpo.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => modalMaterial(b.dataset.editar)));
   cuerpo.querySelectorAll('[data-eliminar]').forEach((b) => b.addEventListener('click', () => confirmarEliminar(b.dataset.eliminar)));
   cuerpo.querySelectorAll('[data-mov]').forEach((b) => b.addEventListener('click', () => modalMovimiento(b.dataset.mov)));
   cuerpo.querySelectorAll('[data-duplicar]').forEach((b) => b.addEventListener('click', () => duplicarMaterial(b.dataset.duplicar)));
   cuerpo.querySelectorAll('tr[data-fila]').forEach((row) => {
-    row.addEventListener('dblclick', (e) => { if (e.target.closest('button')) return; menuMaterial(row.dataset.fila, e.clientX, e.clientY); });
+    row.addEventListener('dblclick', (e) => {
+      if (e.target.closest('button')) return;
+      if (!puedeEditar()) {
+        modalFichaMaterialLectura(row.dataset.fila);
+        return;
+      }
+      menuMaterial(row.dataset.fila, e.clientX, e.clientY);
+    });
   });
+}
+
+function modalFichaMaterialLectura(id) {
+  const m = estado.materiales.find((x) => x.id === id);
+  if (!m) return;
+  const cant = Number(m.cantidad) || 0;
+  const bajo = esBajoStock(m);
+  const estTxt = cant <= 0 ? '🔴 Agotado (0 en stock)' : (bajo ? '🟡 Stock bajo' : '🟢 Disponible en almacén');
+  abrirModal((m.esHerramienta ? '🔧 Ficha de herramienta' : '📦 Ficha de material'), `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;font-size:13px;line-height:1.6;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:14px 16px">
+      <div style="grid-column:1 / -1;font-size:16px;font-weight:800;color:#fff">${esc(m.nombre || '-')}</div>
+      <div><span style="color:var(--texto-mute)">Código:</span> <b>${esc(m.codigo || '-')}</b></div>
+      <div><span style="color:var(--texto-mute)">Estado:</span> <b>${estTxt}</b></div>
+      <div><span style="color:var(--texto-mute)">Categoría:</span> <b>${esc(m.categoria || 'Sin clasificar')}</b></div>
+      <div><span style="color:var(--texto-mute)">Clase:</span> <b>${esc(m.clase || '-')}</b></div>
+      <div><span style="color:var(--texto-mute)">Cantidad actual:</span> <b style="font-size:15px;color:#00c8ff">${fmtNum(cant)} ${esc(m.unidad || 'unidad')}</b></div>
+      <div><span style="color:var(--texto-mute)">Stock mínimo:</span> <b>${m.minimo ? fmtNum(m.minimo) : '-'}</b></div>
+      <div style="grid-column:1 / -1"><span style="color:var(--texto-mute)">Ubicación en bodega:</span> <b>${esc(m.ubicacion || 'No especificada')}</b></div>
+      ${m.esHerramienta ? `
+        <div><span style="color:var(--texto-mute)">Serial:</span> <b>${esc(m.serial || '-')}</b></div>
+        <div><span style="color:var(--texto-mute)">Marca / Modelo:</span> <b>${esc([m.marca, m.modelo].filter(Boolean).join(' / ') || '-')}</b></div>
+        <div><span style="color:var(--texto-mute)">Responsable actual:</span> <b>${esc(m.responsableActual || 'En almacén')}</b></div>
+        <div><span style="color:var(--texto-mute)">Frente actual:</span> <b>${m.frenteActual ? ('Frente ' + esc(m.frenteActual)) : '-'}</b></div>
+      ` : ''}
+      ${m.nota ? `<div style="grid-column:1 / -1"><span style="color:var(--texto-mute)">Nota:</span> ${esc(m.nota)}</div>` : ''}
+    </div>
+    <div class="modal-acciones" style="margin-top:14px">
+      ${m.esHerramienta ? `<button type="button" class="btn-ghost" id="ficha-ver-traza">📍 Ver trazabilidad</button>` : ''}
+      <button type="button" class="btn-primary" id="ficha-cerrar">Cerrar</button>
+    </div>`, '520px');
+  if ($('#ficha-ver-traza')) {
+    $('#ficha-ver-traza').addEventListener('click', () => { cerrarModal(); modalTrazabilidad(m.id); });
+  }
+  $('#ficha-cerrar').addEventListener('click', cerrarModal);
 }
 
 // Menu contextual al hacer doble clic en un material.
@@ -2291,6 +2792,7 @@ function menuMaterial(id, x, y) {
 
 // Abre el formulario como material NUEVO, precargado a partir de uno existente.
 function duplicarMaterial(id) {
+  if (!exigirPermisoEdicion()) return;
   const m = estado.materiales.find((x) => x.id === id);
   if (!m) return;
   modalMaterial(null, {
@@ -2300,6 +2802,7 @@ function duplicarMaterial(id) {
 }
 
 function modalMaterial(id, prefill) {
+  if (!exigirPermisoEdicion()) return;
   const m = id ? estado.materiales.find((x) => x.id === id) : null;
   const b = m || prefill || {};
   const editando = !!m;
@@ -2419,6 +2922,7 @@ function modalMaterial(id, prefill) {
 }
 
 function confirmarEliminar(id) {
+  if (!exigirPermisoEdicion()) return;
   const m = estado.materiales.find((x) => x.id === id);
   if (!m) return;
   abrirModal('Eliminar material', `
@@ -2618,6 +3122,7 @@ function segTipoHtml(sel) {
 }
 
 function modalMovimiento(materialId) {
+  if (!exigirPermisoEdicion()) return;
   if (estado.materiales.length === 0) { toast('Primero agrega materiales al inventario', 'error'); return; }
   let tipoSel = 'salida';
   const opciones = estado.materiales.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)))
@@ -3344,8 +3849,13 @@ function renderOrdenes() {
     if (caret) caret.addEventListener('click', (e) => { e.stopPropagation(); toggleOrd(row); });
   });
   $('#cuerpo-ordenes').querySelectorAll('[data-toggle-reqdev-ord]').forEach((chk) => {
+    if (!puedeEditar()) chk.disabled = true;
     chk.addEventListener('change', async (e) => {
       e.stopPropagation();
+      if (!exigirPermisoEdicion()) {
+        chk.checked = !chk.checked;
+        return;
+      }
       const ordId = chk.dataset.toggleReqdevOrd;
       const idx = Number(chk.dataset.itemIdx);
       const o = estado.ordenes.find((x) => x.id === ordId);
@@ -3532,6 +4042,7 @@ function initControlesOrdenes() {
   const btnDelSel = $('#ord-btn-del-sel');
   if (btnDelSel) {
     btnDelSel.addEventListener('click', async () => {
+      if (!exigirPermisoEdicion()) return;
       const ords = estado.ordenes.filter((o) => estadoTablaOrdenes.seleccionadas.has(o.id));
       if (ords.length === 0) return;
       if (!confirm(`¿Estás seguro de eliminar las ${ords.length} órdenes seleccionadas? Se revertirá su efecto en el stock.`)) return;
@@ -3556,6 +4067,7 @@ function initControlesOrdenes() {
 
 // Abre un modal para devolver materiales o herramientas de una orden de salida.
 function modalDevolverHerramientas(ordenId) {
+  if (!exigirPermisoEdicion()) return;
   const orden = estado.ordenes.find((o) => o.id === ordenId);
   if (!orden) { toast('No se encontro la orden', 'error'); return; }
   const pendEntries = (orden.items || [])
@@ -3671,6 +4183,7 @@ function imprimirOrdenDevolucion(orden, itemsDevueltos) {
 // Abre "Nueva orden" precargada con los materiales de una orden existente,
 // para volver a despacharla ajustando solo lo necesario.
 function repetirOrden(orden) {
+  if (!exigirPermisoEdicion()) return;
   if (!orden) return;
   const items = (orden.items || [])
     .filter((it) => estado.materiales.some((m) => m.id === it.materialId))
@@ -3688,6 +4201,7 @@ function repetirOrden(orden) {
 }
 
 function modalRecibir(orden) {
+  if (!exigirPermisoEdicion()) return;
   iniciarVentanaTrabajo('📥');
   const items = orden.items || [];
   estado.itemsAdicion = [];
@@ -3865,6 +4379,7 @@ function opcionesMaterialAgrupadas(sel, filtro, sinPlaceholder) {
 }
 
 function modalOrden(tipoInicial, precarga) {
+  if (!exigirPermisoEdicion()) return;
   if (estado.materiales.length === 0) { toast('Primero agrega materiales al inventario', 'error'); return; }
   let tipo = TIPOS[tipoInicial] ? tipoInicial : 'salida';
   let t = TIPOS[tipo] || TIPOS.salida;
@@ -4436,6 +4951,7 @@ function modalOrden(tipoInicial, precarga) {
    ELIMINAR (limpieza de datos de prueba)
    ================================================================== */
 function confirmarEliminarMovimiento(id) {
+  if (!exigirPermisoEdicion()) return;
   const mv = estado.movimientos.find((x) => x.id === id);
   if (!mv) return;
   const mat = estado.materiales.find((x) => x.id === mv.materialId);
@@ -4478,6 +4994,7 @@ function confirmarEliminarMovimiento(id) {
 }
 
 function confirmarEliminarOrden(orden) {
+  if (!exigirPermisoEdicion()) return;
   const ligados = estado.movimientos.filter((m) => m.ordenId === orden.id);
   const idsExistentes = estado.materiales.map((m) => m.id);
   const nItems = (orden.items || []).length;
@@ -4680,6 +5197,7 @@ function renderKits() {
 
 // Abre el modal de kit como NUEVO, precargado con el contenido de otro kit.
 function duplicarKit(id) {
+  if (!exigirPermisoEdicion()) return;
   const k = estado.kits.find((x) => x.id === id);
   if (!k) return;
   modalKit(null, {
@@ -4690,6 +5208,7 @@ function duplicarKit(id) {
 
 // Abre una nueva orden de salida precargada con los materiales del kit.
 function usarKitEnSalida(kitId) {
+  if (!exigirPermisoEdicion()) return;
   const kit = estado.kits.find((k) => k.id === kitId);
   if (!kit) return;
   const items = (kit.items || [])
@@ -4700,6 +5219,7 @@ function usarKitEnSalida(kitId) {
 }
 
 function modalKit(id, prefill) {
+  if (!exigirPermisoEdicion()) return;
   if (estado.materiales.length === 0) { toast('Primero agrega materiales al inventario', 'error'); return; }
   iniciarVentanaTrabajo('🧰');
   const kit = id ? estado.kits.find((k) => k.id === id) : null;
@@ -4780,6 +5300,7 @@ function modalKit(id, prefill) {
 }
 
 function confirmarEliminarKit(id) {
+  if (!exigirPermisoEdicion()) return;
   const k = estado.kits.find((x) => x.id === id);
   if (!k) return;
   abrirModal('Eliminar kit', `
@@ -7507,6 +8028,7 @@ async function cargarInfoApp() {
    CONTRATOS Y FRENTES - MODAL DE ADMINISTRACION
    ================================================================== */
 function modalGestionarContratos() {
+  if (!exigirPermisoEdicion()) return;
   const renderContenido = () => {
     const contratos = obtenerContratos();
     let listaHtml = '';
@@ -7692,6 +8214,8 @@ if ($('#cons-tipo-item')) $('#cons-tipo-item').addEventListener('change', render
 if ($('#cons-grafico')) $('#cons-grafico').addEventListener('change', renderConsumo);
 $('#btn-imprimir-consumo').addEventListener('click', imprimirConsumo);
 if ($('#btn-gestionar-contratos')) $('#btn-gestionar-contratos').addEventListener('click', modalGestionarContratos);
+if ($('#buscar-usuario-acc')) $('#buscar-usuario-acc').addEventListener('input', renderUsuarios);
+if ($('#btn-copiar-invitacion')) $('#btn-copiar-invitacion').addEventListener('click', copiarInvitacionEmpresa);
 llenarConsumo();
 
 
@@ -8102,6 +8626,7 @@ function opcionesMaterialEscanerIA(sel, filtro) {
 
 // Modal interactivo para escanear listas escritas a mano, facturas de proveedores o texto
 function modalEscanearListaIA(opciones = {}) {
+  if (!exigirPermisoEdicion()) return;
   iniciarVentanaTrabajo('📷');
   const enOrdenActiva = !!opciones.enOrdenActiva;
   const alConfirmarEnOrden = opciones.alConfirmarEnOrden || null;
@@ -9316,6 +9841,7 @@ function desglosarTextoEnItemsLocal(texto) {
 // Respaldo local instantáneo: si el usuario dictó una lista de materiales (con o sin comas) y el servidor IA
 // devuelve "No entendí" o falla, desglosa los materiales localmente y los inyecta en la orden abierta o abre una nueva.
 function intentarArmarOrdenLocalSiFallaIA(texto) {
+  if (!puedeEditar()) return false;
   const raw = String(texto || '').trim();
   if (!raw || raw.length < 8) return false;
   const numPalabras = {
@@ -9430,6 +9956,12 @@ function intentarNavLocal(texto) {
 
   // Comandos directos para abrir nueva orden de salida / entrada / devolución o escáner IA
   if (/^(?:abre|abrir|crea|crear|nueva|nuevo|hacer|generar)?\s*(?:una\s+)?(?:nueva\s+)?orden\s+de\s+(salida|entrada|pedido|devolucion)$/.test(t)) {
+    if (!puedeEditar()) {
+      agregarAlHistorial('usuario', texto);
+      agregarAlHistorial('agente', '👁️ Tu cuenta es de Solo lectura. Puedes consultarme existencias o movimientos, pero solo el almacenista puede crear órdenes.');
+      actualizarPanel();
+      return true;
+    }
     const mOrd = t.match(/(salida|entrada|pedido|devolucion)$/);
     const tipoOrd = mOrd[1] === 'pedido' ? 'entrada' : mOrd[1];
     const vistaActual = document.querySelector('.menu-item.active')?.dataset?.vista || '';
@@ -9659,6 +10191,12 @@ async function ejecutarRespuesta(json, textoOriginalUsuario = '') {
     accion = 'abrir_orden';
   }
 
+  if (['lista_escaneada', 'ejecutar_orden', 'abrir_orden', 'agregar_inventario'].includes(accion) && !puedeEditar()) {
+    agregarAlHistorial('agente', '👁️ Tu cuenta está en modo Solo lectura. Puedes consultarme existencias, buscar materiales o navegar por las vistas, pero solo el almacenista puede modificar el inventario o crear órdenes.');
+    actualizarPanel();
+    return;
+  }
+
   if (accion === 'navegar') {
     const dest = ALIAS_VISTAS[normTxt(json.destino || '')] || normTxt(json.destino || '');
     const btn = document.querySelector(`.menu-item[data-vista="${dest}"]`);
@@ -9790,6 +10328,7 @@ async function ejecutarRespuesta(json, textoOriginalUsuario = '') {
 
 // --- Ejecutar orden directo ---
 async function ejecutarOrden(json) {
+  if (!exigirPermisoEdicion()) return;
   const tipo = json.tipo || 'salida';
   const mensaje = json.mensaje || '';
   try {
@@ -9882,6 +10421,7 @@ async function ejecutarOrden(json) {
 
 // Enviar archivo/foto desde el botón de cámara del asistente o al pegar en el chat
 async function procesarImagenEnAsistente(fileOrDataUrl) {
+  if (!exigirPermisoEdicion()) return;
   const vAct = ventanas.activa;
   modalEscanearListaIA({
     enOrdenActiva: !!(vAct && vAct.aplicarDatosIA),

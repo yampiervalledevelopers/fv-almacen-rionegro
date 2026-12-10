@@ -14,6 +14,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  getDoc,
   getDocs,
   onSnapshot,
   query,
@@ -577,6 +578,149 @@ export async function guardarContratosEnNube(datos) {
   } catch (err) {
     console.warn('Sincronizacion en la nube de contratos no disponible temporalmente:', err.message);
   }
+}
+
+/* ---------------- Usuarios y Permisos (Roles) ---------------- */
+
+const COL_USUARIOS = 'usuarios';
+export const PROPIETARIO_ADMIN_UID = 'SMODdzViizcfe3MCfAXkUU8AzGm2';
+export const PROPIETARIO_ADMIN_CORREO = 'almacenfviecom@gmail.com';
+
+export function esCuentaPropietario(usuario) {
+  if (!usuario) return false;
+  if (usuario.uid === PROPIETARIO_ADMIN_UID) return true;
+  const correo = String(usuario.email || usuario.correo || '').toLowerCase().trim();
+  return correo === PROPIETARIO_ADMIN_CORREO;
+}
+
+/**
+ * Crea o sincroniza el perfil del usuario en /usuarios/{uid}.
+ * - El propietario principal queda siempre como 'admin'.
+ * - Cualquier nuevo usuario que se registre queda por defecto como 'lector' (solo lectura).
+ */
+export async function asegurarPerfilUsuario(usuario, extra = {}) {
+  if (!usuario || !usuario.uid) return null;
+  const esProp = esCuentaPropietario(usuario);
+  const ref = doc(db, COL_USUARIOS, usuario.uid);
+  const correo = String(usuario.email || '').toLowerCase().trim();
+  const nombreBase = String(extra.nombre || usuario.displayName || correo.split('@')[0] || 'Usuario').trim().slice(0, 150);
+  const cargoExtra = String(extra.cargo || '').trim().slice(0, 120);
+
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      const nuevo = {
+        uid: usuario.uid,
+        correo,
+        nombre: nombreBase,
+        cargo: cargoExtra || (esProp ? 'Almacenista / Administrador Principal' : 'Consulta Empresa'),
+        rol: esProp ? 'admin' : 'lector',
+        activo: true,
+        creado: serverTimestamp(),
+        ultimoIngreso: serverTimestamp(),
+        actualizado: serverTimestamp()
+      };
+      await setDoc(ref, nuevo);
+      return { id: usuario.uid, ...nuevo };
+    }
+
+    const actual = snap.data() || {};
+    if (actual.activo === false && !esProp) {
+      return { id: snap.id, ...actual };
+    }
+
+    const cambios = {
+      ultimoIngreso: serverTimestamp(),
+      actualizado: serverTimestamp()
+    };
+    if (correo && correo !== actual.correo) cambios.correo = correo;
+    if ((extra.nombre || usuario.displayName) && nombreBase && nombreBase !== actual.nombre) {
+      cambios.nombre = nombreBase;
+    }
+    if (cargoExtra && cargoExtra !== actual.cargo) {
+      cambios.cargo = cargoExtra;
+    }
+    if (esProp && (actual.rol !== 'admin' || actual.activo === false)) {
+      cambios.rol = 'admin';
+      cambios.activo = true;
+    }
+    try {
+      await updateDoc(ref, cambios);
+    } catch (_e) {
+      /* si las reglas aun se estan propagando o no cambio nada critico, ignorar */
+    }
+    return {
+      id: snap.id,
+      ...actual,
+      ...cambios,
+      rol: esProp ? 'admin' : (actual.rol || 'lector'),
+      activo: esProp ? true : (actual.activo !== false)
+    };
+  } catch (err) {
+    console.warn('No se pudo sincronizar perfil de usuario:', err.message);
+    return {
+      id: usuario.uid,
+      uid: usuario.uid,
+      correo,
+      nombre: nombreBase,
+      rol: esProp ? 'admin' : 'lector',
+      activo: true
+    };
+  }
+}
+
+export function escucharPerfilUsuario(uid, callback, onError) {
+  if (!uid) return () => {};
+  return onSnapshot(doc(db, COL_USUARIOS, uid), (snap) => {
+    if (snap.exists()) {
+      const d = snap.data() || {};
+      callback({
+        id: snap.id,
+        ...d,
+        creadoISO: d.creado && d.creado.toDate ? d.creado.toDate().toISOString() : null,
+        ultimoIngresoISO: d.ultimoIngreso && d.ultimoIngreso.toDate ? d.ultimoIngreso.toDate().toISOString() : null
+      });
+    } else {
+      callback(null);
+    }
+  }, (err) => { if (onError) onError(err); });
+}
+
+export function escucharUsuarios(callback, onError) {
+  return onSnapshot(collection(db, COL_USUARIOS), (snap) => {
+    const items = [];
+    snap.forEach((d) => {
+      const data = d.data() || {};
+      items.push({
+        id: d.id,
+        ...data,
+        creadoISO: data.creado && data.creado.toDate ? data.creado.toDate().toISOString() : null,
+        ultimoIngresoISO: data.ultimoIngreso && data.ultimoIngreso.toDate ? data.ultimoIngreso.toDate().toISOString() : null
+      });
+    });
+    callback(items);
+  }, (err) => { if (onError) onError(err); });
+}
+
+export async function actualizarPermisoUsuario(uid, cambios) {
+  if (!uid) throw new Error('Usuario invalido.');
+  if (uid === PROPIETARIO_ADMIN_UID && (cambios.rol && cambios.rol !== 'admin' || cambios.activo === false)) {
+    throw new Error('No se puede quitar el permiso de administrador ni bloquear a la cuenta propietaria principal.');
+  }
+  const limpio = { actualizado: serverTimestamp() };
+  if (cambios.rol !== undefined && ['admin', 'editor', 'lector'].includes(cambios.rol)) {
+    limpio.rol = cambios.rol;
+  }
+  if (cambios.activo !== undefined) {
+    limpio.activo = !!cambios.activo;
+  }
+  if (cambios.cargo !== undefined) {
+    limpio.cargo = String(cambios.cargo || '').trim().slice(0, 120);
+  }
+  if (cambios.nombre !== undefined) {
+    limpio.nombre = String(cambios.nombre || '').trim().slice(0, 150);
+  }
+  await updateDoc(doc(db, COL_USUARIOS, uid), limpio);
 }
 
 export { db };
