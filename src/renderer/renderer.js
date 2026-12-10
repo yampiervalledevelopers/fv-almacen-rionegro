@@ -21,8 +21,10 @@ import {
   actualizarEstadoOrden,
   escucharContratos, guardarContratosEnNube,
   PROPIETARIO_ADMIN_UID, esCuentaPropietario,
-  asegurarPerfilUsuario, escucharPerfilUsuario, escucharUsuarios, actualizarPermisoUsuario
-} from './db.js?v=83';
+  asegurarPerfilUsuario, escucharPerfilUsuario, escucharUsuarios, actualizarPermisoUsuario,
+  roundPrec, obtenerMetrosPorRollo, soportaConversionRolloMetro,
+  convertirCantidadEntreUnidades, convertirAUnidadBase, desglosarRollosYMetros
+} from './db.js?v=84';
 
 /* ------------------------------------------------------------------ */
 /* Estado global                                                       */
@@ -387,8 +389,77 @@ function toast(msg, tipo) {
   toastTimer = setTimeout(() => { t.hidden = true; }, 3400);
 }
 function esBajoStock(m) {
+  if (!m) return false;
   const min = Number(m.minimo);
-  return min > 0 && (Number(m.cantidad) || 0) <= min;
+  if (!(min > 0)) return false;
+  if (soportaConversionRolloMetro(m)) {
+    const d = desglosarRollosYMetros(m);
+    const uMin = m.unidadMinimo || m.unidad;
+    if (uMin === 'metro') return d.totalMetros <= min;
+    if (uMin === 'rollo') return d.totalRollos <= min;
+  }
+  return (Number(m.cantidad) || 0) <= min;
+}
+
+function formatearStockCompacto(m) {
+  if (!m) return '0';
+  if (soportaConversionRolloMetro(m)) {
+    const d = desglosarRollosYMetros(m);
+    if (m.unidad === 'rollo') {
+      if (d.totalMetros === 0) return '0 rollos (0 m)';
+      if (d.metrosSueltos === 0) {
+        return `${fmtNum(d.rollosCompletos)} ${Math.abs(d.rollosCompletos) === 1 ? 'rollo' : 'rollos'} (${fmtNum(d.totalMetros)} m)`;
+      }
+      if (Math.abs(d.rollosCompletos) >= 1) {
+        return `${fmtNum(d.rollosCompletos)} ${Math.abs(d.rollosCompletos) === 1 ? 'rollo' : 'rollos'} + ${fmtNum(d.metrosSueltos)} m (${fmtNum(d.totalMetros)} m)`;
+      }
+      return `${fmtNum(d.metrosSueltos)} m sueltos (${fmtNum(m.cantidad)} rollo)`;
+    }
+    // Unidad base 'metro' con equivalencia por rollo configurada
+    if (d.totalMetros === 0) return '0 metro';
+    return `${fmtNum(d.totalMetros)} m (${fmtNum(d.rollosCompletos)} ${Math.abs(d.rollosCompletos) === 1 ? 'rollo' : 'rollos'}${d.metrosSueltos ? ' + ' + fmtNum(d.metrosSueltos) + ' m' : ''})`;
+  }
+  return `${fmtNum(m.cantidad)} ${m.unidad || 'unidad'}`;
+}
+
+function formatearCantidadTablaInv(m) {
+  if (!m) return '0';
+  if (m.unidad === 'rollo' && soportaConversionRolloMetro(m)) {
+    const d = desglosarRollosYMetros(m);
+    let principal = '0';
+    if (d.totalMetros !== 0) {
+      if (d.metrosSueltos === 0) {
+        principal = `${fmtNum(d.rollosCompletos)} ${Math.abs(d.rollosCompletos) === 1 ? 'rollo' : 'rollos'}`;
+      } else if (Math.abs(d.rollosCompletos) >= 1) {
+        principal = `${fmtNum(d.rollosCompletos)} ${Math.abs(d.rollosCompletos) === 1 ? 'rollo' : 'rollos'} + ${fmtNum(d.metrosSueltos)} m`;
+      } else {
+        principal = `${fmtNum(d.metrosSueltos)} m sueltos`;
+      }
+    }
+    return `<div>${principal}</div><div style="font-size:10.5px;color:#7dd3fc;font-weight:600;margin-top:1px">= ${fmtNum(d.totalMetros)} m tot.</div>`;
+  }
+  if (m.unidad === 'metro' && soportaConversionRolloMetro(m)) {
+    const d = desglosarRollosYMetros(m);
+    return `<div>${fmtNum(d.totalMetros)}</div><div style="font-size:10.5px;color:#7dd3fc;font-weight:600;margin-top:1px">≈ ${fmtNum(d.rollosCompletos)} rollo${Math.abs(d.rollosCompletos) === 1 ? '' : 's'}${d.metrosSueltos ? ' + ' + fmtNum(d.metrosSueltos) + ' m' : ''}</div>`;
+  }
+  return fmtNum(m.cantidad);
+}
+
+function formatearUnidadTablaInv(m) {
+  if (!m) return '';
+  if (soportaConversionRolloMetro(m)) {
+    const mpr = obtenerMetrosPorRollo(m);
+    return `${esc(m.unidad)} <div style="font-size:10px;color:#93c5fd;white-space:nowrap">(${fmtNum(mpr)} m/rollo)</div>`;
+  }
+  return esc(m.unidad);
+}
+
+function formatearMinimoTablaInv(m) {
+  if (!m || !m.minimo) return '-';
+  if (soportaConversionRolloMetro(m) && m.unidadMinimo && m.unidadMinimo !== m.unidad) {
+    return `${fmtNum(m.minimo)} <span style="font-size:10px;color:var(--texto-mute)">${esc(m.unidadMinimo)}</span>`;
+  }
+  return fmtNum(m.minimo);
 }
 function agrupar(lista, campo) {
   const g = {};
@@ -1074,11 +1145,19 @@ function inyectarExtras() {
   .doc-firma .rol { font-size:11px; color:#666; }
   .doc-firma .nombre { font-size:13px; font-weight:bold; color:#111; }
   .orden-items { margin:6px 0 4px; }
-  .orden-item-row { display:grid; grid-template-columns: 1fr 120px 42px; gap:8px; margin-bottom:8px; align-items:center; }
+  .orden-item-row { display:grid; grid-template-columns: 1fr auto 42px; gap:8px; margin-bottom:10px; align-items:end; }
+  .orden-item-row.con-req-dev { grid-template-columns: 1fr auto auto 42px; }
   .orden-item-row .btn-icon { height:38px; }
+  .orden-cant-box { display:flex; gap:5px; align-items:center; }
+  .orden-cant-box input[data-campo="cantidad"] { width:105px; }
+  .orden-cant-box select[data-campo="unidad"] { width:116px; font-size:12px; font-weight:700; padding:7px 6px; border-color:rgba(0,200,255,0.45); color:#7dd3fc; }
+  .mat-rollo-hint { font-size:11px; color:#7dd3fc; margin-top:2px; line-height:1.35; }
+  @media (max-width:640px) {
+    .orden-item-row, .orden-item-row.con-req-dev { grid-template-columns: 1fr; }
+    .orden-cant-box input[data-campo="cantidad"], .orden-cant-box select[data-campo="unidad"] { flex:1; width:auto; }
+  }
   .orden-add { margin-top:4px; }
   .orden-total { font-size:12.5px; color:var(--texto-dim); margin-top:6px; }
-  .orden-item-row { align-items:end; }
   .mat-picker { display:flex; flex-direction:column; gap:5px; min-width:0; }
   .mat-picker .mat-filtro { font-size:12px; padding:7px 9px; }
   .orden-aviso { background:rgba(46,204,113,0.12); border:1px solid rgba(46,204,113,0.35); color:#c9f0d8; border-radius:8px; padding:9px 12px; font-size:12.5px; margin-bottom:12px; }
@@ -2498,7 +2577,7 @@ function renderDashboard() {
 
   $('#dash-bajos').innerHTML = bajos.length === 0
     ? '<div class="vacio" style="padding:20px">Sin alertas. Todo el stock esta por encima del minimo. ✓</div>'
-    : bajos.slice(0, 8).map((m) => `<div class="alerta-item"><span>${esc(m.nombre)}</span><span class="cant">${fmtNum(m.cantidad)} ${esc(m.unidad)} (min ${fmtNum(m.minimo)})</span></div>`).join('');
+    : bajos.slice(0, 8).map((m) => `<div class="alerta-item"><span>${esc(m.nombre)}</span><span class="cant">${esc(formatearStockCompacto(m))} (min ${fmtNum(m.minimo)}${m.unidadMinimo ? ' ' + esc(m.unidadMinimo) : ''})</span></div>`).join('');
 
   const grupos = agrupar(mats, 'categoria');
   const cats = Object.keys(grupos).sort((a, b) => grupos[b].length - grupos[a].length);
@@ -2634,9 +2713,9 @@ function filaMaterialHtml(m, clase, oculto) {
       <td class="codigo-cel">${esc(m.codigo || '-')}</td>
       <td>${esc(m.nombre)}${esBajoStock(m) ? '<span class="badge-bajo">STOCK BAJO</span>' : ''}</td>
       <td><span class="chip">${esc(clase)}</span></td>
-      <td class="der ${esBajoStock(m) ? 'cant-bajo' : ''}">${fmtNum(m.cantidad)}</td>
-      <td>${esc(m.unidad)}</td>
-      <td class="der">${m.minimo ? fmtNum(m.minimo) : '-'}</td>
+      <td class="der ${esBajoStock(m) ? 'cant-bajo' : ''}">${formatearCantidadTablaInv(m)}</td>
+      <td>${formatearUnidadTablaInv(m)}</td>
+      <td class="der">${formatearMinimoTablaInv(m)}</td>
       <td>${esc(m.ubicacion || '-')}</td>
       <td class="cen"><div class="acciones-cel">
         <button class="btn-icon solo-lectura-ver" title="Ver ficha detallada" data-ver-ficha="${m.id}">👁</button>
@@ -2727,6 +2806,9 @@ function modalFichaMaterialLectura(id) {
   const cant = Number(m.cantidad) || 0;
   const bajo = esBajoStock(m);
   const estTxt = cant <= 0 ? '🔴 Agotado (0 en stock)' : (bajo ? '🟡 Stock bajo' : '🟢 Disponible en almacén');
+  const mpr = obtenerMetrosPorRollo(m);
+  const tieneRollo = soportaConversionRolloMetro(m);
+  const dRollo = tieneRollo ? desglosarRollosYMetros(m) : null;
   abrirModal((m.esHerramienta ? '🔧 Ficha de herramienta' : '📦 Ficha de material'), `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;font-size:13px;line-height:1.6;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:14px 16px">
       <div style="grid-column:1 / -1;font-size:16px;font-weight:800;color:#fff">${esc(m.nombre || '-')}</div>
@@ -2734,8 +2816,12 @@ function modalFichaMaterialLectura(id) {
       <div><span style="color:var(--texto-mute)">Estado:</span> <b>${estTxt}</b></div>
       <div><span style="color:var(--texto-mute)">Categoría:</span> <b>${esc(m.categoria || 'Sin clasificar')}</b></div>
       <div><span style="color:var(--texto-mute)">Clase:</span> <b>${esc(m.clase || '-')}</b></div>
-      <div><span style="color:var(--texto-mute)">Cantidad actual:</span> <b style="font-size:15px;color:#00c8ff">${fmtNum(cant)} ${esc(m.unidad || 'unidad')}</b></div>
-      <div><span style="color:var(--texto-mute)">Stock mínimo:</span> <b>${m.minimo ? fmtNum(m.minimo) : '-'}</b></div>
+      <div><span style="color:var(--texto-mute)">Cantidad actual:</span> <b style="font-size:15px;color:#00c8ff">${esc(formatearStockCompacto(m))}</b></div>
+      <div><span style="color:var(--texto-mute)">Stock mínimo:</span> <b>${m.minimo ? (fmtNum(m.minimo) + ' ' + esc(m.unidadMinimo || m.unidad || '')) : '-'}</b></div>
+      ${tieneRollo ? `
+        <div><span style="color:var(--texto-mute)">Medida por rollo:</span> <b>${fmtNum(mpr)} metros / rollo</b></div>
+        <div><span style="color:var(--texto-mute)">Total en metros:</span> <b style="color:#6ee7b7">${fmtNum(dRollo.totalMetros)} metros</b></div>
+      ` : ''}
       <div style="grid-column:1 / -1"><span style="color:var(--texto-mute)">Ubicación en bodega:</span> <b>${esc(m.ubicacion || 'No especificada')}</b></div>
       ${m.esHerramienta ? `
         <div><span style="color:var(--texto-mute)">Serial:</span> <b>${esc(m.serial || '-')}</b></div>
@@ -2797,7 +2883,9 @@ function duplicarMaterial(id) {
   if (!m) return;
   modalMaterial(null, {
     codigo: '', nombre: (m.nombre || '') + ' (copia)', categoria: m.categoria,
-    clase: m.clase || '', unidad: m.unidad, minimo: m.minimo, ubicacion: m.ubicacion, nota: m.nota, cantidad: ''
+    clase: m.clase || '', unidad: m.unidad, metrosPorRollo: m.metrosPorRollo || null,
+    minimo: m.minimo, unidadMinimo: m.unidadMinimo || null,
+    ubicacion: m.ubicacion, nota: m.nota, cantidad: ''
   });
 }
 
@@ -2808,12 +2896,18 @@ function modalMaterial(id, prefill) {
   const editando = !!m;
   const listaClases = clasesDeCategoria(b.categoria);
   const esHerr = !!b.esHerramienta;
+  const uInicial = b.unidad || 'unidad';
+  const mprInicial = obtenerMetrosPorRollo({ ...b, unidad: uInicial });
+  const desgloseIni = (uInicial === 'rollo' && mprInicial > 0 && b.cantidad != null && b.cantidad !== '')
+    ? desglosarRollosYMetros({ ...b, unidad: 'rollo', metrosPorRollo: mprInicial })
+    : null;
+  const uMinInicial = b.unidadMinimo || (uInicial === 'rollo' ? 'rollo' : 'metro');
   iniciarVentanaTrabajo(esHerr ? '🔧' : '📦');
   const tituloBase = editando ? (esHerr ? 'Editar herramienta' : 'Editar material') : (prefill ? (esHerr ? 'Nueva herramienta (duplicar)' : 'Duplicar material') : (esHerr ? 'Nueva herramienta' : 'Nuevo material / herramienta'));
   abrirModal(tituloBase, `
     <div class="form-grid">
       <div class="campo"><label>Codigo</label><input id="f-codigo" value="${esc(b.codigo || '')}" placeholder="Opcional" /></div>
-      <div class="campo"><label>Unidad de medida</label><select id="f-unidad">${opcionesSelect(UNIDADES, b.unidad || 'unidad')}</select></div>
+      <div class="campo"><label>Unidad de medida</label><select id="f-unidad">${opcionesSelect(UNIDADES, uInicial)}</select></div>
       <div class="campo full"><label>Nombre del material *</label><input id="f-nombre" value="${esc(b.nombre || '')}" placeholder="Ej: Cable THHN #12 AWG" /></div>
       <div class="campo"><label>Tipo (categoria)</label>
         <input id="f-categoria" list="lista-categorias" value="${esc(b.categoria || '')}" placeholder="Elige o escribe una nueva" autocomplete="off" />
@@ -2823,8 +2917,45 @@ function modalMaterial(id, prefill) {
         <input id="f-clase" list="lista-clases" value="${esc(b.clase || '')}" placeholder="Ej: Herramientas manuales" autocomplete="off" />
         <datalist id="lista-clases">${listaClases.map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>
       </div>
-      <div class="campo"><label>Cantidad inicial (opcional)</label><input id="f-cantidad" type="number" step="any" min="0" placeholder="0" value="${b.cantidad != null ? b.cantidad : ''}" /></div>
-      <div class="campo"><label>Stock minimo (alerta)</label><input id="f-minimo" type="number" step="any" min="0" value="${b.minimo != null ? b.minimo : 0}" /></div>
+
+      <!-- Configuración de metros por rollo (se muestra cuando unidad = rollo o metro) -->
+      <div class="campo full" id="box-rollo-metros" style="display:${(uInicial === 'rollo' || uInicial === 'metro') ? 'block' : 'none'};background:rgba(0,200,255,0.07);border:1px solid rgba(0,200,255,0.28);border-radius:10px;padding:11px 13px">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+          <span id="lbl-rollo-titulo" style="font-size:12.5px;font-weight:700;color:#7dd3fc">
+            📏 ${uInicial === 'rollo' ? 'Medida del rollo en metros (para poder descontar también por metros)' : 'Equivalencia opcional por rollo (para ingresar o despachar por rollos)'}
+          </span>
+          <div style="display:flex;gap:4px;flex-wrap:wrap">
+            ${[50, 100, 150, 200, 300, 500].map((v) => `<button type="button" class="btn-ghost btn-preset-mpr" data-mpr="${v}" style="padding:2px 7px;font-size:11px;border-radius:6px">${v} m</button>`).join('')}
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;align-items:end">
+          <div>
+            <label style="font-size:11.5px;color:var(--texto-dim)">Metros por cada rollo ${uInicial === 'rollo' ? '*' : '(opcional)'}</label>
+            <input id="f-metros-por-rollo" type="number" step="any" min="1" placeholder="${uInicial === 'rollo' ? '100' : 'Ej: 100'}" value="${mprInicial > 0 ? mprInicial : (uInicial === 'rollo' ? 100 : '')}" />
+          </div>
+          <div id="wrap-rollos-enteros" style="display:${uInicial === 'rollo' ? 'block' : 'none'}">
+            <label style="font-size:11.5px;color:var(--texto-dim)">Rollos completos</label>
+            <input id="f-rollos-enteros" type="number" step="1" min="0" placeholder="0" value="${desgloseIni ? desgloseIni.rollosCompletos : ''}" />
+          </div>
+          <div id="wrap-metros-sueltos" style="display:${uInicial === 'rollo' ? 'block' : 'none'}">
+            <label style="font-size:11.5px;color:var(--texto-dim)">+ Metros sueltos (empezado)</label>
+            <input id="f-metros-sueltos" type="number" step="any" min="0" placeholder="0" value="${desgloseIni && desgloseIni.metrosSueltos ? desgloseIni.metrosSueltos : ''}" />
+          </div>
+        </div>
+        <div id="f-rollo-resumen" style="font-size:11.5px;color:#a7f3d0;margin-top:7px;font-weight:600"></div>
+      </div>
+
+      <div class="campo"><label id="lbl-f-cantidad">${editando ? 'Cantidad actual' : 'Cantidad inicial (opcional)'}</label><input id="f-cantidad" type="number" step="any" min="0" placeholder="0" value="${b.cantidad != null ? b.cantidad : ''}" /></div>
+      <div class="campo">
+        <label>Stock minimo (alerta)</label>
+        <div style="display:flex;gap:6px">
+          <input id="f-minimo" type="number" step="any" min="0" value="${b.minimo != null ? b.minimo : 0}" style="flex:1" />
+          <select id="f-unidad-minimo" style="width:110px;display:${(uInicial === 'rollo' || (uInicial === 'metro' && mprInicial > 0)) ? 'block' : 'none'}">
+            <option value="rollo" ${uMinInicial === 'rollo' ? 'selected' : ''}>rollos</option>
+            <option value="metro" ${uMinInicial === 'metro' ? 'selected' : ''}>metros</option>
+          </select>
+        </div>
+      </div>
       <div class="campo full"><label>Ubicacion en almacen</label><input id="f-ubicacion" value="${esc(b.ubicacion || '')}" placeholder="Ej: Estante A-3" /></div>
       <div class="campo full"><label>Nota</label><textarea id="f-nota" placeholder="Opcional">${esc(b.nota || '')}</textarea></div>
       <div class="campo full"><label class="chk"><input type="checkbox" id="f-es-herramienta" ${esHerr ? 'checked' : ''} /> Es herramienta (activa ficha de trazabilidad)</label></div>
@@ -2849,7 +2980,7 @@ function modalMaterial(id, prefill) {
       <button class="btn-ghost" id="m-cancelar">Cancelar</button>
       ${editando ? '' : `<button class="btn-ghost" id="m-guardar-otro">Guardar y agregar ${esHerr ? 'otra' : 'otro'}</button>`}
       <button class="btn-primary" id="m-guardar">${editando ? 'Guardar cambios' : (esHerr ? 'Agregar herramienta' : 'Agregar material')}</button>
-    </div>`);
+    </div>`, '580px');
   const vActual = ventanas.activa;
   const actualizarTitMat = () => {
     if (!vActual) return;
@@ -2863,6 +2994,104 @@ function modalMaterial(id, prefill) {
   if ($('#f-nombre')) $('#f-nombre').addEventListener('input', actualizarTitMat);
   if (b.nombre) actualizarTitMat();
 
+  // --- Lógica interactiva de Rollos ↔ Metros en el formulario de material ---
+  const selUnidadEl = $('#f-unidad');
+  const boxRolloEl = $('#box-rollo-metros');
+  const lblRolloTit = $('#lbl-rollo-titulo');
+  const inpMpr = $('#f-metros-por-rollo');
+  const wrapRollosEnt = $('#wrap-rollos-enteros');
+  const wrapMetrosSuel = $('#wrap-metros-sueltos');
+  const inpRollosEnt = $('#f-rollos-enteros');
+  const inpMetrosSuel = $('#f-metros-sueltos');
+  const inpCantTotal = $('#f-cantidad');
+  const selUnidadMin = $('#f-unidad-minimo');
+  const resRolloEl = $('#f-rollo-resumen');
+
+  const actualizarResumenRollo = () => {
+    const u = selUnidadEl.value;
+    const mpr = Number(inpMpr.value) || 0;
+    const cant = Number(inpCantTotal.value) || 0;
+    if (u === 'rollo' && mpr > 0) {
+      const d = desglosarRollosYMetros({ unidad: 'rollo', metrosPorRollo: mpr, cantidad: cant });
+      resRolloEl.textContent = `📦 Stock total equivalente: ${d.rollosCompletos} rollo(s) + ${fmtNum(d.metrosSueltos)} m = ${fmtNum(d.totalMetros)} metros en total (${fmtNum(d.totalRollos)} rollos)`;
+    } else if (u === 'metro' && mpr > 0) {
+      const d = desglosarRollosYMetros({ unidad: 'metro', metrosPorRollo: mpr, cantidad: cant });
+      resRolloEl.textContent = `📦 Equivalente: ${fmtNum(d.totalMetros)} metros ≈ ${d.rollosCompletos} rollo(s) de ${fmtNum(mpr)} m${d.metrosSueltos ? ' + ' + fmtNum(d.metrosSueltos) + ' m' : ''}`;
+    } else {
+      resRolloEl.textContent = '';
+    }
+    if (selUnidadMin) {
+      selUnidadMin.style.display = (u === 'rollo' || (u === 'metro' && mpr > 0)) ? 'block' : 'none';
+    }
+  };
+
+  const recalcularCantDesdeDesglose = () => {
+    if (selUnidadEl.value !== 'rollo') return;
+    const mpr = Number(inpMpr.value) || 100;
+    const rEnt = Number(inpRollosEnt.value) || 0;
+    const mSuel = Number(inpMetrosSuel.value) || 0;
+    if (inpRollosEnt.value === '' && inpMetrosSuel.value === '') {
+      inpCantTotal.value = '';
+    } else {
+      inpCantTotal.value = roundPrec(rEnt + (mpr > 0 ? (mSuel / mpr) : 0), 8);
+    }
+    actualizarResumenRollo();
+  };
+
+  const recalcularDesgloseDesdeCant = () => {
+    if (selUnidadEl.value === 'rollo') {
+      const mpr = Number(inpMpr.value) || 100;
+      if (inpCantTotal.value === '') {
+        inpRollosEnt.value = '';
+        inpMetrosSuel.value = '';
+      } else {
+        const d = desglosarRollosYMetros({ unidad: 'rollo', metrosPorRollo: mpr, cantidad: Number(inpCantTotal.value) || 0 });
+        inpRollosEnt.value = d.rollosCompletos;
+        inpMetrosSuel.value = d.metrosSueltos || '';
+      }
+    }
+    actualizarResumenRollo();
+  };
+
+  const refrescarVisibilidadRollo = () => {
+    const u = selUnidadEl.value;
+    const mostrar = (u === 'rollo' || u === 'metro');
+    boxRolloEl.style.display = mostrar ? 'block' : 'none';
+    wrapRollosEnt.style.display = (u === 'rollo') ? 'block' : 'none';
+    wrapMetrosSuel.style.display = (u === 'rollo') ? 'block' : 'none';
+    if (u === 'rollo') {
+      lblRolloTit.textContent = '📏 Medida del rollo en metros (para poder descontar también por metros)';
+      if (!Number(inpMpr.value)) {
+        inpMpr.value = obtenerMetrosPorRollo({ nombre: $('#f-nombre').value, unidad: 'rollo' }) || 100;
+      }
+      if (!b.unidadMinimo && selUnidadMin) selUnidadMin.value = 'rollo';
+      recalcularDesgloseDesdeCant();
+    } else if (u === 'metro') {
+      lblRolloTit.textContent = '📦 Equivalencia opcional por rollo (llénalo si también quieres ingresar o despachar por rollos)';
+      if (!b.unidadMinimo && selUnidadMin) selUnidadMin.value = 'metro';
+      actualizarResumenRollo();
+    } else {
+      actualizarResumenRollo();
+    }
+  };
+
+  selUnidadEl.addEventListener('change', refrescarVisibilidadRollo);
+  inpMpr.addEventListener('input', () => {
+    if (selUnidadEl.value === 'rollo' && (inpRollosEnt.value !== '' || inpMetrosSuel.value !== '')) {
+      recalcularCantDesdeDesglose();
+    } else {
+      actualizarResumenRollo();
+    }
+  });
+  inpRollosEnt.addEventListener('input', recalcularCantDesdeDesglose);
+  inpMetrosSuel.addEventListener('input', recalcularCantDesdeDesglose);
+  inpCantTotal.addEventListener('input', recalcularDesgloseDesdeCant);
+  $$('.btn-preset-mpr').forEach((btn) => btn.addEventListener('click', () => {
+    inpMpr.value = btn.dataset.mpr;
+    inpMpr.dispatchEvent(new Event('input'));
+  }));
+  actualizarResumenRollo();
+
   // Toggle campos herramienta
   const chkHerr = $('#f-es-herramienta');
   const camposHerr = $('#campos-herr');
@@ -2870,10 +3099,19 @@ function modalMaterial(id, prefill) {
 
   const leerDatos = () => {
     const esH = $('#f-es-herramienta').checked;
+    const u = $('#f-unidad').value;
+    const mprVal = Number(($('#f-metros-por-rollo') || {}).value) || 0;
+    const tieneMpr = (u === 'rollo') ? (mprVal > 0 ? mprVal : 100) : (u === 'metro' && mprVal > 0 ? mprVal : null);
+    const uMinVal = ((u === 'rollo' || (u === 'metro' && tieneMpr)) && $('#f-unidad-minimo'))
+      ? $('#f-unidad-minimo').value
+      : null;
     const datos = {
       codigo: $('#f-codigo').value.trim(), nombre: $('#f-nombre').value.trim(),
       categoria: $('#f-categoria').value.trim() || 'Sin clasificar', clase: $('#f-clase').value.trim(),
-      cantidad: $('#f-cantidad').value, unidad: $('#f-unidad').value, minimo: $('#f-minimo').value,
+      cantidad: $('#f-cantidad').value, unidad: u,
+      metrosPorRollo: tieneMpr,
+      minimo: $('#f-minimo').value,
+      unidadMinimo: uMinVal,
       ubicacion: $('#f-ubicacion').value.trim(), nota: $('#f-nota').value.trim(),
       esHerramienta: esH
     };
@@ -2895,18 +3133,22 @@ function modalMaterial(id, prefill) {
   const guardar = async (cerrar) => {
     const datos = leerDatos();
     if (!datos.nombre) { toast('El nombre del material es obligatorio', 'error'); return; }
+    if (datos.unidad === 'rollo' && !(Number(datos.metrosPorRollo) > 0)) { toast('Indica cuántos metros mide cada rollo', 'error'); return; }
     if (datos.esHerramienta && !datos.serial) { toast('El serial es obligatorio para herramientas', 'error'); return; }
     try {
       if (m) { await actualizarMaterial(m.id, datos); toast('Material actualizado', 'ok'); }
       else { await agregarMaterial(datos); toast('Material agregado', 'ok'); }
       if (cerrar) { cerrarVentana(vActual); return; }
-      // "Guardar y agregar otro": conserva tipo/clase/unidad/ubicacion; limpia lo demas.
+      // "Guardar y agregar otro": conserva tipo/clase/unidad/metrosPorRollo/ubicacion; limpia lo demas.
       $('#f-codigo').value = '';
       $('#f-nombre').value = '';
       $('#f-cantidad').value = '';
+      if ($('#f-rollos-enteros')) $('#f-rollos-enteros').value = '';
+      if ($('#f-metros-sueltos')) $('#f-metros-sueltos').value = '';
       $('#f-serial').value = '';
       $('#f-marca').value = '';
       $('#f-modelo').value = '';
+      actualizarResumenRollo();
       actualizarTitMat();
       refrescarClases();
       const dlc = $('#lista-categorias');
@@ -3126,14 +3368,21 @@ function modalMovimiento(materialId) {
   if (estado.materiales.length === 0) { toast('Primero agrega materiales al inventario', 'error'); return; }
   let tipoSel = 'salida';
   const opciones = estado.materiales.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)))
-    .map((m) => `<option value="${m.id}" ${m.id === materialId ? 'selected' : ''}>${esc(m.nombre)} (${fmtNum(m.cantidad)} ${esc(m.unidad)})</option>`).join('');
+    .map((m) => `<option value="${m.id}" ${m.id === materialId ? 'selected' : ''}>${esc(m.nombre)} (${esc(formatearStockCompacto(m))})</option>`).join('');
 
   iniciarVentanaTrabajo('⇄');
   abrirModal('Registrar movimiento', `
     <div class="campo full" style="margin-bottom:14px"><label>Tipo de movimiento</label>${segTipoHtml('salida')}</div>
     <div class="campo full" style="margin-bottom:14px"><label>Material</label><select id="mv-material">${opciones}</select></div>
     <div class="form-grid">
-      <div class="campo"><label>Cantidad *</label><input id="mv-cantidad" type="number" step="any" min="0" placeholder="0" /></div>
+      <div class="campo">
+        <label>Cantidad *</label>
+        <div style="display:flex;gap:6px">
+          <input id="mv-cantidad" type="number" step="any" min="0" placeholder="0" style="flex:1" />
+          <select id="mv-unidad" style="width:130px;display:none;font-weight:700;border-color:rgba(0,200,255,0.45)"></select>
+        </div>
+        <div id="mv-rollo-info" style="font-size:11.5px;color:#7dd3fc;margin-top:5px;line-height:1.4"></div>
+      </div>
       <div class="campo" id="mv-campo-lugar"></div>
       <div class="campo full"><label>Responsable</label>
         <input id="mv-responsable" list="lista-resp-mov" placeholder="Nombre de quien recibe / entrega" autocomplete="off" />
@@ -3148,6 +3397,39 @@ function modalMovimiento(materialId) {
       <button class="btn-primary" id="mv-guardar">Registrar</button>
     </div>`);
   const vActual = ventanas.activa;
+  const selMatEl = $('#mv-material');
+  const inpCantEl = $('#mv-cantidad');
+  const selUniEl = $('#mv-unidad');
+  const infoRolloEl = $('#mv-rollo-info');
+
+  const actualizarSelectorUnidadMov = (cambioMaterial = false) => {
+    const mat = estado.materiales.find((x) => x.id === (selMatEl || {}).value);
+    if (!mat || !selUniEl || !infoRolloEl) return;
+    if (soportaConversionRolloMetro(mat)) {
+      const mpr = obtenerMetrosPorRollo(mat);
+      const uPrevia = (!cambioMaterial && selUniEl.value) ? selUniEl.value : mat.unidad;
+      selUniEl.style.display = 'block';
+      selUniEl.innerHTML = `
+        <option value="rollo" ${uPrevia === 'rollo' ? 'selected' : ''}>📦 rollos (${fmtNum(mpr)}m)</option>
+        <option value="metro" ${uPrevia === 'metro' ? 'selected' : ''}>📏 metros</option>`;
+      const cant = parseFloat(inpCantEl.value) || 0;
+      const uElegida = selUniEl.value || mat.unidad;
+      const cantBase = convertirAUnidadBase(mat, cant, uElegida);
+      const delta = tipoSel === 'salida' ? -cantBase : cantBase;
+      const restante = desglosarRollosYMetros(mat, (Number(mat.cantidad) || 0) + delta);
+      if (cant > 0) {
+        const cantM = uElegida === 'metro' ? cant : convertirCantidadEntreUnidades(cant, 'rollo', 'metro', mpr);
+        infoRolloEl.textContent = `1 rollo = ${fmtNum(mpr)} m · ${tipoSel === 'salida' ? 'Descontando' : 'Sumando'} ${fmtNum(cantM)} m → Quedarán: ${restante.rollosCompletos} rollo(s) + ${fmtNum(restante.metrosSueltos)} m (${fmtNum(restante.totalMetros)} m)`;
+      } else {
+        infoRolloEl.textContent = `1 rollo = ${fmtNum(mpr)} m · Disponible: ${formatearStockCompacto(mat)}`;
+      }
+    } else {
+      selUniEl.style.display = 'none';
+      selUniEl.innerHTML = '';
+      infoRolloEl.textContent = '';
+    }
+  };
+
   const actualizarTitMov = () => {
     if (!vActual) return;
     const matObj = estado.materiales.find((x) => x.id === ($('#mv-material') || {}).value);
@@ -3169,9 +3451,12 @@ function modalMovimiento(materialId) {
     }
     if ($('#mv-frente')) $('#mv-frente').addEventListener('change', actualizarTitMov);
     actualizarTitMov();
+    actualizarSelectorUnidadMov(false);
   };
   renderLugar();
-  if ($('#mv-material')) $('#mv-material').addEventListener('change', actualizarTitMov);
+  if (selMatEl) selMatEl.addEventListener('change', () => { actualizarTitMov(); actualizarSelectorUnidadMov(true); });
+  if (inpCantEl) inpCantEl.addEventListener('input', () => actualizarSelectorUnidadMov(false));
+  if (selUniEl) selUniEl.addEventListener('change', () => actualizarSelectorUnidadMov(false));
   $('#seg-tipo').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
     tipoSel = b.dataset.t;
     $('#seg-tipo').querySelectorAll('button').forEach((x) => x.classList.remove('on'));
@@ -3184,7 +3469,13 @@ function modalMovimiento(materialId) {
     const mat = estado.materiales.find((x) => x.id === $('#mv-material').value);
     const cantidad = parseFloat($('#mv-cantidad').value);
     if (!mat || !cantidad || cantidad <= 0) { toast('Ingresa una cantidad valida', 'error'); return; }
-    if (tipoSel === 'salida' && cantidad > (Number(mat.cantidad) || 0)) { toast('No hay suficiente stock. Disponible: ' + fmtNum(mat.cantidad) + ' ' + mat.unidad, 'error'); return; }
+    const esDual = soportaConversionRolloMetro(mat);
+    const unidadElegida = (esDual && selUniEl && selUniEl.value) ? selUniEl.value : mat.unidad;
+    const cantBase = convertirAUnidadBase(mat, cantidad, unidadElegida);
+    if (tipoSel === 'salida' && cantBase > (Number(mat.cantidad) || 0) + 1e-6) {
+      toast('No hay suficiente stock. Disponible: ' + formatearStockCompacto(mat), 'error');
+      return;
+    }
     const frenteVal = (($('#mv-frente') || {}).value || '').trim();
     const proveedorVal = (($('#mv-proveedor') || {}).value || '').trim();
     if ((tipoSel === 'salida' || tipoSel === 'devolucion') && !frenteVal) {
@@ -3192,11 +3483,20 @@ function modalMovimiento(materialId) {
     }
     try {
       await registrarMovimiento({
-        tipo: tipoSel, materialId: mat.id, materialNombre: mat.nombre, cantidad, unidad: mat.unidad,
+        tipo: tipoSel,
+        materialId: mat.id,
+        materialNombre: mat.nombre,
+        cantidad,
+        unidad: unidadElegida,
+        cantidadUnidadBase: cantBase,
+        unidadBase: mat.unidad,
+        metrosPorRollo: esDual ? obtenerMetrosPorRollo(mat) : null,
         frente: frenteVal,
         contrato: contratoDeFrente(frenteVal),
         proveedor: proveedorVal,
-        responsable: $('#mv-responsable').value.trim(), nota: $('#mv-nota').value.trim(), usuario: nombreUsuario(),
+        responsable: $('#mv-responsable').value.trim(),
+        nota: $('#mv-nota').value.trim(),
+        usuario: nombreUsuario(),
         fecha: ($('#mv-fecha') && $('#mv-fecha').dataset.tocado === '1') ? new Date($('#mv-fecha').value).toISOString() : null
       });
       toast('Movimiento registrado', 'ok'); cerrarVentana(vActual);
@@ -4112,12 +4412,20 @@ function modalDevolverHerramientas(ordenId) {
           await actualizarHerramientaDespacho(mat.id, orden.responsable || '', orden.frente || '', 'devolucion');
         }
         if (mat && mat.id) {
+          const cantDev = Number(it.cantidad) || 1;
+          const uniDev = it.unidad || mat.unidad || 'unidad';
+          const cantBaseDev = Number(it.cantidadUnidadBase) > 0
+            ? Number(it.cantidadUnidadBase)
+            : convertirAUnidadBase(mat, cantDev, uniDev);
           await registrarMovimiento({
             tipo: 'devolucion',
             materialId: mat.id,
             materialNombre: it.materialNombre || mat.nombre,
-            cantidad: Number(it.cantidad) || 1,
-            unidad: it.unidad || mat.unidad || 'unidad',
+            cantidad: cantDev,
+            unidad: uniDev,
+            cantidadUnidadBase: cantBaseDev,
+            unidadBase: mat.unidad,
+            metrosPorRollo: soportaConversionRolloMetro(mat) ? obtenerMetrosPorRollo(mat) : null,
             frente: orden.frente || '',
             contrato: contratoDeFrente(orden.frente || ''),
             proveedor: '',
@@ -4187,14 +4495,14 @@ function repetirOrden(orden) {
   if (!orden) return;
   const items = (orden.items || [])
     .filter((it) => estado.materiales.some((m) => m.id === it.materialId))
-    .map((it) => ({ materialId: it.materialId, cantidad: it.cantidad, reqDevolucion: esItemReqDevolucion(it) }));
+    .map((it) => ({ materialId: it.materialId, cantidad: it.cantidad, unidad: it.unidad || '', reqDevolucion: esItemReqDevolucion(it) }));
   const faltan = (orden.items || []).length - items.length;
   const precarga = {
     frente: orden.frente || '',
     proveedor: orden.proveedor || '',
     responsable: orden.responsable || '',
     nota: orden.nota || '',
-    items: items.length ? items : [{ materialId: '', cantidad: '', reqDevolucion: false }]
+    items: items.length ? items : [{ materialId: '', cantidad: '', unidad: '', reqDevolucion: false }]
   };
   modalOrden(orden.tipo, precarga);
   if (faltan > 0) toast(faltan + ' material(es) de la orden original ya no existen y no se cargaron', 'error');
@@ -4284,7 +4592,20 @@ function modalRecibir(orden) {
   $('#rec-ok').addEventListener('click', async () => {
     const lineas = items.map((it, i) => {
       const inp = $('#recibir-items [data-recib="' + i + '"]');
-      return { materialId: it.materialId, materialNombre: it.materialNombre, unidad: it.unidad, pedido: Number(it.cantidad) || 0, recibido: parseFloat(inp ? inp.value : 0) || 0 };
+      const recibido = parseFloat(inp ? inp.value : 0) || 0;
+      const m = it.materialId ? estado.materiales.find((x) => x.id === it.materialId) : null;
+      const uniPedido = it.unidad || (m ? m.unidad : 'unidad');
+      const recibidoUnidadBase = m ? convertirAUnidadBase(m, recibido, uniPedido) : recibido;
+      return {
+        materialId: it.materialId,
+        materialNombre: it.materialNombre,
+        unidad: uniPedido,
+        unidadBase: m ? m.unidad : uniPedido,
+        metrosPorRollo: (m && soportaConversionRolloMetro(m)) ? obtenerMetrosPorRollo(m) : null,
+        pedido: Number(it.cantidad) || 0,
+        recibido,
+        recibidoUnidadBase
+      };
     });
     const adiciones = [];
     for (const it of estado.itemsAdicion) {
@@ -4296,7 +4617,18 @@ function modalRecibir(orden) {
         adiciones.push({ nuevo: true, codigo: (it.nuevoCodigo || '').trim(), materialNombre: nombre, unidad: it.nuevoUnidad || 'unidad', cantidad, categoria: (it.nuevoCategoria || '').trim() || 'Sin clasificar', clase: (it.nuevoClase || '').trim() });
       } else if (it.materialId) {
         const m = estado.materiales.find((x) => x.id === it.materialId);
-        adiciones.push({ nuevo: false, materialId: it.materialId, materialNombre: m ? m.nombre : '', unidad: m ? m.unidad : 'unidad', cantidad });
+        const uniAdic = it.unidad || (m ? m.unidad : 'unidad');
+        const cantBase = m ? convertirAUnidadBase(m, cantidad, uniAdic) : cantidad;
+        adiciones.push({
+          nuevo: false,
+          materialId: it.materialId,
+          materialNombre: m ? m.nombre : '',
+          unidad: uniAdic,
+          unidadBase: m ? m.unidad : uniAdic,
+          metrosPorRollo: (m && soportaConversionRolloMetro(m)) ? obtenerMetrosPorRollo(m) : null,
+          cantidad,
+          cantidadUnidadBase: cantBase
+        });
       }
     }
     const total = lineas.reduce((s, l) => s + l.recibido, 0) + adiciones.reduce((s, a) => s + a.cantidad, 0);
@@ -4329,7 +4661,7 @@ function guardarBorradorEnClave(clave, itemsRef) {
       responsable: responsables.length > 0 ? responsables[0].nombre : '',
       responsables: responsables,
       nota: (($('#o-nota') || {}).value) || '',
-      items: (itemsRef || estado.itemsOrden || []).map((it) => ({ materialId: it.materialId || '', cantidad: it.cantidad || '', reqDevolucion: !!it.reqDevolucion })),
+      items: (itemsRef || estado.itemsOrden || []).map((it) => ({ materialId: it.materialId || '', cantidad: it.cantidad || '', unidad: it.unidad || '', reqDevolucion: !!it.reqDevolucion })),
       ts: Date.now()
     };
     const hayAlgo = d.frente || d.proveedor || d.responsable || d.nota ||
@@ -4370,7 +4702,7 @@ function opcionesMaterialAgrupadas(sel, filtro, sinPlaceholder) {
     html += `<optgroup label="${esc(c)}">`;
     grupos[c].sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
     for (const m of grupos[c]) {
-      html += `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.nombre)} (${fmtNum(m.cantidad)} ${esc(m.unidad)})</option>`;
+      html += `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.nombre)} (${esc(formatearStockCompacto(m))})</option>`;
     }
     html += `</optgroup>`;
   }
@@ -4410,10 +4742,11 @@ function modalOrden(tipoInicial, precarga) {
     estado.itemsOrden = base.items.map((it, i) => {
       const m = it.materialId ? estado.materiales.find((x) => x.id === it.materialId) : null;
       const reqDev = it.reqDevolucion !== undefined ? !!it.reqDevolucion : !!(m && m.esHerramienta);
-      return { _id: Date.now() + i, materialId: it.materialId || '', cantidad: it.cantidad || '', reqDevolucion: reqDev, _filtro: '' };
+      const uni = it.unidad || (m ? m.unidad : '');
+      return { _id: Date.now() + i, materialId: it.materialId || '', cantidad: it.cantidad || '', unidad: uni, reqDevolucion: reqDev, _filtro: '' };
     });
   } else {
-    estado.itemsOrden = [{ _id: Date.now(), materialId: '', cantidad: '', reqDevolucion: false, _filtro: '' }];
+    estado.itemsOrden = [{ _id: Date.now(), materialId: '', cantidad: '', unidad: '', reqDevolucion: false, _filtro: '' }];
   }
   const misItemsOrden = estado.itemsOrden;
 
@@ -4547,31 +4880,73 @@ function modalOrden(tipoInicial, precarga) {
   }
   actualizarTituloOrden();
 
+  const textoHintRolloItem = (it) => {
+    const m = it.materialId ? estado.materiales.find((x) => x.id === it.materialId) : null;
+    if (!m || !soportaConversionRolloMetro(m)) return '';
+    const mpr = obtenerMetrosPorRollo(m);
+    const uElegida = (it.unidad === 'metro' || it.unidad === 'rollo') ? it.unidad : m.unidad;
+    const cant = parseFloat(it.cantidad) || 0;
+    if (cant > 0) {
+      const cantM = uElegida === 'metro' ? cant : convertirCantidadEntreUnidades(cant, 'rollo', 'metro', mpr);
+      const cantR = uElegida === 'rollo' ? cant : roundPrec(cant / mpr, 4);
+      return `📏 1 rollo = ${fmtNum(mpr)} m · Disp: ${formatearStockCompacto(m)} · Esta línea: ${fmtNum(cantM)} m (${fmtNum(cantR)} rollo)`;
+    }
+    return `📏 1 rollo = ${fmtNum(mpr)} m · Disp: ${formatearStockCompacto(m)} (puedes elegir rollos o metros →)`;
+  };
+
   const render = () => {
     const cont = $('#orden-items');
     const mostrarChkDev = (tipo === 'salida');
-    cont.innerHTML = estado.itemsOrden.map((it) => `
-      <div class="orden-item-row" data-row="${it._id}">
+    cont.innerHTML = estado.itemsOrden.map((it) => {
+      const matRow = it.materialId ? estado.materiales.find((x) => x.id === it.materialId) : null;
+      const esDual = !!(matRow && soportaConversionRolloMetro(matRow));
+      const mprRow = esDual ? obtenerMetrosPorRollo(matRow) : 0;
+      const uSel = esDual
+        ? ((it.unidad === 'metro' || it.unidad === 'rollo') ? it.unidad : matRow.unidad)
+        : (matRow ? matRow.unidad : '');
+      const hintTxt = esDual ? textoHintRolloItem(it) : '';
+      return `
+      <div class="orden-item-row${mostrarChkDev ? ' con-req-dev' : ''}" data-row="${it._id}">
         <div class="mat-picker">
           <input type="text" class="mat-filtro" placeholder="🔎 Escribe para filtrar (nombre, codigo o categoria)" data-campo="filtro" value="${esc(it._filtro || '')}" />
           <select data-campo="materialId">${opcionesMaterialAgrupadas(it.materialId, it._filtro)}</select>
+          <div class="mat-rollo-hint" style="${hintTxt ? '' : 'display:none'}">${esc(hintTxt)}</div>
         </div>
-        <input type="number" step="any" min="0" placeholder="Cantidad" data-campo="cantidad" value="${it.cantidad}" />
+        <div class="orden-cant-box">
+          <input type="number" step="any" min="0" placeholder="Cantidad" data-campo="cantidad" value="${it.cantidad}" />
+          <select data-campo="unidad" title="Elegir si despachas o ingresas por rollos o por metros" style="${esDual ? '' : 'display:none'}">
+            ${esDual ? `
+              <option value="rollo" ${uSel === 'rollo' ? 'selected' : ''}>📦 rollos (${fmtNum(mprRow)}m)</option>
+              <option value="metro" ${uSel === 'metro' ? 'selected' : ''}>📏 metros</option>
+            ` : ''}
+          </select>
+        </div>
         ${mostrarChkDev ? `
         <label class="chk-req-dev ${it.reqDevolucion ? 'activo' : ''}" title="Marcar si este material o herramienta requiere devolución al almacén">
           <input type="checkbox" data-campo="reqDevolucion" ${it.reqDevolucion ? 'checked' : ''} />
           <span>Req. dev.</span>
         </label>` : ''}
         <button class="btn-icon peligro" data-quitar="${it._id}" title="Quitar">✕</button>
-      </div>`).join('');
+      </div>`;
+    }).join('');
     cont.querySelectorAll('.orden-item-row').forEach((row) => {
       const id = Number(row.dataset.row);
       const item = estado.itemsOrden.find((x) => x._id === id);
       const selEl = row.querySelector('select[data-campo="materialId"]');
       const filtroEl = row.querySelector('.mat-filtro');
       const cantEl = row.querySelector('input[data-campo="cantidad"]');
+      const uniEl = row.querySelector('select[data-campo="unidad"]');
+      const hintEl = row.querySelector('.mat-rollo-hint');
       const chkDevEl = row.querySelector('input[data-campo="reqDevolucion"]');
       const lblDevEl = row.querySelector('.chk-req-dev');
+
+      const refrescarHintFila = () => {
+        if (!hintEl) return;
+        const txt = textoHintRolloItem(item);
+        hintEl.textContent = txt;
+        hintEl.style.display = txt ? '' : 'none';
+      };
+
       // Filtrar en vivo: solo se reconstruyen las opciones del select, sin
       // volver a dibujar toda la fila, para no perder el foco del teclado.
       filtroEl.addEventListener('input', () => {
@@ -4581,15 +4956,45 @@ function modalOrden(tipoInicial, precarga) {
       selEl.addEventListener('change', () => {
         item.materialId = selEl.value;
         const matSel = estado.materiales.find((x) => x.id === item.materialId);
+        if (matSel) {
+          if (!soportaConversionRolloMetro(matSel) || (item.unidad !== 'metro' && item.unidad !== 'rollo')) {
+            item.unidad = matSel.unidad || 'unidad';
+          }
+          if (uniEl) {
+            if (soportaConversionRolloMetro(matSel)) {
+              const mpr = obtenerMetrosPorRollo(matSel);
+              uniEl.style.display = '';
+              uniEl.innerHTML = `
+                <option value="rollo" ${item.unidad === 'rollo' ? 'selected' : ''}>📦 rollos (${fmtNum(mpr)}m)</option>
+                <option value="metro" ${item.unidad === 'metro' ? 'selected' : ''}>📏 metros</option>`;
+            } else {
+              uniEl.style.display = 'none';
+              uniEl.innerHTML = '';
+            }
+          }
+        } else if (uniEl) {
+          item.unidad = '';
+          uniEl.style.display = 'none';
+          uniEl.innerHTML = '';
+        }
         if (matSel && matSel.esHerramienta) {
           item.reqDevolucion = true;
           if (chkDevEl) chkDevEl.checked = true;
           if (lblDevEl) lblDevEl.classList.add('activo');
         }
+        refrescarHintFila();
         actualizarTotal();
         persistir();
       });
-      cantEl.addEventListener('input', () => { item.cantidad = cantEl.value; actualizarTotal(); persistir(); });
+      cantEl.addEventListener('input', () => { item.cantidad = cantEl.value; refrescarHintFila(); actualizarTotal(); persistir(); });
+      if (uniEl) {
+        uniEl.addEventListener('change', () => {
+          item.unidad = uniEl.value;
+          refrescarHintFila();
+          actualizarTotal();
+          persistir();
+        });
+      }
       if (chkDevEl) {
         chkDevEl.addEventListener('change', () => {
           item.reqDevolucion = chkDevEl.checked;
@@ -4600,7 +5005,7 @@ function modalOrden(tipoInicial, precarga) {
       }
       row.querySelector('[data-quitar]').addEventListener('click', () => {
         estado.itemsOrden = estado.itemsOrden.filter((x) => x._id !== id);
-        if (estado.itemsOrden.length === 0) estado.itemsOrden.push({ _id: Date.now(), materialId: '', cantidad: '', reqDevolucion: false, _filtro: '' });
+        if (estado.itemsOrden.length === 0) estado.itemsOrden.push({ _id: Date.now(), materialId: '', cantidad: '', unidad: '', reqDevolucion: false, _filtro: '' });
         render(); persistir();
       });
     });
@@ -4657,12 +5062,12 @@ function modalOrden(tipoInicial, precarga) {
       .filter((it) => estado.materiales.some((m) => m.id === it.materialId))
       .map((it) => {
         const m = estado.materiales.find((x) => x.id === it.materialId);
-        return { _id: Date.now() + Math.random(), materialId: it.materialId, cantidad: it.cantidad, reqDevolucion: !!(it.reqDevolucion || (m && m.esHerramienta)), _filtro: '' };
+        return { _id: Date.now() + Math.random(), materialId: it.materialId, cantidad: it.cantidad, unidad: it.unidad || (m ? m.unidad : ''), reqDevolucion: !!(it.reqDevolucion || (m && m.esHerramienta)), _filtro: '' };
       });
     if (nuevos.length === 0) { toast('Los materiales de este kit ya no existen en el inventario', 'error'); return; }
     estado.itemsOrden = estado.itemsOrden.filter((it) => it.materialId || (it.cantidad !== '' && it.cantidad != null));
     estado.itemsOrden = estado.itemsOrden.concat(nuevos);
-    if (estado.itemsOrden.length === 0) estado.itemsOrden.push({ _id: Date.now(), materialId: '', cantidad: '', reqDevolucion: false, _filtro: '' });
+    if (estado.itemsOrden.length === 0) estado.itemsOrden.push({ _id: Date.now(), materialId: '', cantidad: '', unidad: '', reqDevolucion: false, _filtro: '' });
     render(); persistir();
     toast('Kit "' + kit.nombre + '" cargado', 'ok');
   });
@@ -4678,10 +5083,15 @@ function modalOrden(tipoInicial, precarga) {
       .filter((it) => it.materialId)
       .map((it) => {
         const m = estado.materiales.find((x) => x.id === it.materialId);
+        const esDual = !!(m && soportaConversionRolloMetro(m));
+        const uniIA = (esDual && (it.unidad === 'metro' || it.unidad === 'rollo'))
+          ? it.unidad
+          : (m ? m.unidad : (it.unidad || 'unidad'));
         return {
           _id: Date.now() + Math.random(),
           materialId: it.materialId,
           cantidad: it.cantidad || 1,
+          unidad: uniIA,
           reqDevolucion: it.reqDevolucion !== undefined ? !!it.reqDevolucion : !!(m && m.esHerramienta),
           _filtro: ''
         };
@@ -4808,7 +5218,7 @@ function modalOrden(tipoInicial, precarga) {
   if ($('#o-regresar-ia')) $('#o-regresar-ia').addEventListener('click', regresarAlLectorIA);
   if ($('#o-regresar-ia-top')) $('#o-regresar-ia-top').addEventListener('click', regresarAlLectorIA);
 
-  $('#o-add').addEventListener('click', () => { estado.itemsOrden.push({ _id: Date.now() + Math.random(), materialId: '', cantidad: '', reqDevolucion: false, _filtro: '' }); render(); persistir(); });
+  $('#o-add').addEventListener('click', () => { estado.itemsOrden.push({ _id: Date.now() + Math.random(), materialId: '', cantidad: '', unidad: '', reqDevolucion: false, _filtro: '' }); render(); persistir(); });
   if ($('#o-scan-ia')) {
     $('#o-scan-ia').addEventListener('click', () => {
       modalEscanearListaIA({
@@ -4846,28 +5256,52 @@ function modalOrden(tipoInicial, precarga) {
       .filter((it) => it.materialId && Number(it.cantidad) > 0)
       .map((it) => {
         const m = estado.materiales.find((x) => x.id === it.materialId);
+        const esDual = !!(m && soportaConversionRolloMetro(m));
+        const uniElegida = (esDual && (it.unidad === 'metro' || it.unidad === 'rollo'))
+          ? it.unidad
+          : (m ? m.unidad : 'unidad');
+        const cantNum = Number(it.cantidad);
+        const cantBase = m ? convertirAUnidadBase(m, cantNum, uniElegida) : cantNum;
         return {
           materialId: it.materialId,
           materialNombre: m ? m.nombre : '',
-          cantidad: Number(it.cantidad),
-          unidad: m ? m.unidad : 'unidad',
+          cantidad: cantNum,
+          unidad: uniElegida,
+          cantidadUnidadBase: cantBase,
+          unidadBase: m ? m.unidad : uniElegida,
+          metrosPorRollo: esDual ? obtenerMetrosPorRollo(m) : null,
           reqDevolucion: !!(it.reqDevolucion || (m && m.esHerramienta)),
           devuelto: false
         };
       });
     if (items.length === 0) { toast('Agrega al menos un material con cantidad', 'error'); return; }
-    // Validar stock en salidas
+    // Validar stock en salidas (agrupando en unidad base por si hay varios renglones del mismo cable en rollos + metros)
     if (tipo === 'salida') {
+      const requeridoPorMat = {};
       for (const it of items) {
-        const m = estado.materiales.find((x) => x.id === it.materialId);
+        requeridoPorMat[it.materialId] = roundPrec((requeridoPorMat[it.materialId] || 0) + (Number(it.cantidadUnidadBase) || 0), 8);
+      }
+      for (const matId of Object.keys(requeridoPorMat)) {
+        const m = estado.materiales.find((x) => x.id === matId);
+        if (!m) continue;
         // Si venimos de editar una orden de salida previa, considerar el stock ya descontado por esa orden
         let cantPreviaEnOrden = 0;
         if (precarga && precarga.ordenGeneradaPrevia && precarga.ordenGeneradaPrevia.tipo === 'salida') {
-          const itemPrev = (precarga.ordenGeneradaPrevia.items || []).find((x) => x.materialId === it.materialId);
-          if (itemPrev) cantPreviaEnOrden = Number(itemPrev.cantidad) || 0;
+          (precarga.ordenGeneradaPrevia.items || [])
+            .filter((x) => x.materialId === matId)
+            .forEach((itemPrev) => {
+              const basePrev = Number(itemPrev.cantidadUnidadBase) > 0
+                ? Number(itemPrev.cantidadUnidadBase)
+                : convertirAUnidadBase(m, Number(itemPrev.cantidad) || 0, itemPrev.unidad || m.unidad);
+              cantPreviaEnOrden = roundPrec(cantPreviaEnOrden + basePrev, 8);
+            });
         }
-        const stockDisponibleReal = (Number(m ? m.cantidad : 0) || 0) + cantPreviaEnOrden;
-        if (m && it.cantidad > stockDisponibleReal) { toast(`Stock insuficiente de "${m.nombre}" (disp: ${fmtNum(stockDisponibleReal)})`, 'error'); return; }
+        const stockDisponibleReal = roundPrec((Number(m.cantidad) || 0) + cantPreviaEnOrden, 8);
+        if (requeridoPorMat[matId] > stockDisponibleReal + 1e-6) {
+          const matDispTemp = { ...m, cantidad: stockDisponibleReal };
+          toast(`Stock insuficiente de "${m.nombre}" (disp: ${formatearStockCompacto(matDispTemp)})`, 'error');
+          return;
+        }
       }
     }
     const raizDom = (vActual && vActual.nodo) ? vActual.nodo : document;
@@ -4932,6 +5366,7 @@ function modalOrden(tipoInicial, precarga) {
           items: items.map((it) => ({
             materialId: it.materialId,
             cantidad: it.cantidad,
+            unidad: it.unidad,
             reqDevolucion: !!it.reqDevolucion
           })),
           desdeEscanerIA: !!(precarga && precarga.desdeEscanerIA),
@@ -5744,12 +6179,32 @@ function datosConsumo() {
   const mapa = {};
   for (const mv of movs) {
     const k = mv.materialId || mv.materialNombre;
+    const mat = estado.materiales.find((x) => x.id === mv.materialId);
+    const esDual = !!(mat && soportaConversionRolloMetro(mat));
+    const mpr = esDual ? obtenerMetrosPorRollo(mat) : (Number(mv.metrosPorRollo) || 0);
     if (!mapa[k]) {
-      const mat = estado.materiales.find((x) => x.id === mv.materialId);
-      mapa[k] = { nombre: mv.materialNombre, unidad: mv.unidad || (mat ? mat.unidad : ''), categoria: mat ? mat.categoria : 'Sin clasificar', salidas: 0, devoluciones: 0 };
+      const unidadMostrar = (esDual || (mpr > 0 && (mv.unidad === 'rollo' || mv.unidad === 'metro')))
+        ? `metro (${fmtNum(mpr)}m/rollo)`
+        : (mv.unidad || (mat ? mat.unidad : ''));
+      mapa[k] = {
+        nombre: mv.materialNombre,
+        unidad: unidadMostrar,
+        categoria: mat ? mat.categoria : 'Sin clasificar',
+        salidas: 0,
+        devoluciones: 0
+      };
     }
-    if (mv.tipo === 'salida') mapa[k].salidas += Number(mv.cantidad) || 0;
-    else mapa[k].devoluciones += Number(mv.cantidad) || 0;
+    let cantNorm = Number(mv.cantidad) || 0;
+    if (mpr > 0) {
+      const uMov = String(mv.unidad || (mat ? mat.unidad : '')).toLowerCase().trim();
+      if (uMov === 'rollo') {
+        cantNorm = convertirCantidadEntreUnidades(cantNorm, 'rollo', 'metro', mpr);
+      } else if (uMov !== 'metro' && Number(mv.cantidadUnidadBase) > 0 && mat && mat.unidad === 'rollo') {
+        cantNorm = convertirCantidadEntreUnidades(Number(mv.cantidadUnidadBase), 'rollo', 'metro', mpr);
+      }
+    }
+    if (mv.tipo === 'salida') mapa[k].salidas = roundPrec(mapa[k].salidas + cantNorm, 4);
+    else mapa[k].devoluciones = roundPrec(mapa[k].devoluciones + cantNorm, 4);
   }
   const filas = Object.keys(mapa).map((k) => mapa[k]).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   const alcance = f ? ('Frente ' + f + (contratoDeFrente(f) ? ' (' + contratoDeFrente(f) + ')' : '')) : (c || 'Todos los contratos');
@@ -6021,6 +6476,7 @@ function imprimir(html, nombre, opciones = {}) {
             items: (ordEncontrada.items || []).map((it) => ({
               materialId: it.materialId,
               cantidad: it.cantidad,
+              unidad: it.unidad || '',
               reqDevolucion: !!it.reqDevolucion
             })),
             desdeEscanerIA: !!(estado.ultimoEscaneoIA && Array.isArray(estado.ultimoEscaneoIA.renglonesIA) && estado.ultimoEscaneoIA.renglonesIA.length > 0),
@@ -7722,14 +8178,31 @@ function docInventario(listaMateriales, opciones = {}) {
       if (cant <= 0) badgeEst = '<span class="doc-badge-est doc-badge-cero">AGOTADO</span>';
       else if (esBajoStock(m)) badgeEst = '<span class="doc-badge-est doc-badge-bajo">BAJO</span>';
       const extraHerr = m.esHerramienta && m.serial ? `<div style="font-size:9px;color:#475569">Serial: ${esc(m.serial)}</div>` : '';
+      let cantCelda = `<b>${fmtNum(cant)}</b>`;
+      let uniCelda = esc(m.unidad || 'unidad');
+      if (m.unidad === 'rollo' && soportaConversionRolloMetro(m)) {
+        const d = desglosarRollosYMetros(m);
+        const princ = d.totalMetros === 0
+          ? '0'
+          : (d.metrosSueltos === 0
+            ? `${fmtNum(d.rollosCompletos)} ${Math.abs(d.rollosCompletos) === 1 ? 'rollo' : 'rollos'}`
+            : (Math.abs(d.rollosCompletos) >= 1
+              ? `${fmtNum(d.rollosCompletos)}r + ${fmtNum(d.metrosSueltos)}m`
+              : `${fmtNum(d.metrosSueltos)} m`));
+        cantCelda = `<b>${princ}</b><div style="font-size:8.5px;color:#334155">(${fmtNum(d.totalMetros)} m tot.)</div>`;
+        uniCelda = `rollo<div style="font-size:8.5px;color:#475569">(${fmtNum(d.metrosPorRollo)}m c/u)</div>`;
+      }
+      const minCelda = min > 0
+        ? (fmtNum(min) + (soportaConversionRolloMetro(m) && m.unidadMinimo && m.unidadMinimo !== m.unidad ? ' ' + esc(m.unidadMinimo) : ''))
+        : '-';
       return `<tr>
         <td class="cen">${consecutivo}</td>
         <td style="white-space:nowrap">${esc(m.codigo || '-')}</td>
         <td><b>${esc(m.nombre || '')}</b>${extraHerr}</td>
         <td>${esc((m.clase || '').trim() || '-')}</td>
-        <td class="num"><b>${fmtNum(cant)}</b></td>
-        <td>${esc(m.unidad || 'unidad')}</td>
-        <td class="num">${min > 0 ? fmtNum(min) : '-'}</td>
+        <td class="num">${cantCelda}</td>
+        <td>${uniCelda}</td>
+        <td class="num">${minCelda}</td>
         <td>${esc(m.ubicacion || '-')}</td>
         <td class="cen">${badgeEst}</td>
       </tr>`;
@@ -8571,6 +9044,25 @@ function normalizarUnidadIA(u) {
   return 'unidad';
 }
 
+// Determina si la voz o lista manuscrita pidió "metros" o "rollos" para un cable con conversión rollo ↔ metro
+function resolverUnidadSolicitadaIA(it, mat) {
+  const textoRef = `${(it && it.textoOriginal) || ''} ${(it && it.nombre) || ''}`;
+  const pideRollosExplicito = /\brollos?\b|\brll\b/i.test(textoRef);
+  const pideMetrosExplicito = /\b(?:metros?|mts?|ml)\b/i.test(textoRef) || /\b\d+\s*m\b/i.test(textoRef) || !!(it && it._desglosadoCto);
+  const uRaw = (it && it.unidad) ? normalizarUnidadIA(it.unidad) : '';
+
+  if (mat && soportaConversionRolloMetro(mat)) {
+    if (pideRollosExplicito && !pideMetrosExplicito) return 'rollo';
+    if (pideMetrosExplicito && !pideRollosExplicito) return 'metro';
+    if (uRaw === 'metro' || uRaw === 'rollo') return uRaw;
+    return mat.unidad || 'rollo';
+  }
+  if (mat) return mat.unidad || 'unidad';
+  if (pideRollosExplicito) return 'rollo';
+  if (pideMetrosExplicito) return 'metro';
+  return uRaw || 'unidad';
+}
+
 // Sugiere Tipo (categoría) y Clase inicial a partir del nombre o materiales similares del inventario
 function inferirCategoriaYClaseIA(nombre, esHerr) {
   const n = normTxt(nombre || '');
@@ -8683,7 +9175,7 @@ function modalEscanearListaIA(opciones = {}) {
       const mat = match.material;
       const conf = it.confianza || match.confianza || (mat ? 'alta' : 'media');
       const esHerr = !!(it.esHerramienta || (mat && mat.esHerramienta));
-      const unidadNorm = mat ? mat.unidad : normalizarUnidadIA(it.unidad);
+      const unidadNorm = resolverUnidadSolicitadaIA(it, mat);
       const sugerencia = inferirCategoriaYClaseIA(nombreItem, esHerr);
       return {
         _id: Date.now() + idx + Math.random(),
@@ -9137,7 +9629,9 @@ function modalEscanearListaIA(opciones = {}) {
           item.nombreDetectado = m.nombre || item.nombreDetectado;
           item.categoria = m.categoria || 'Sin clasificar';
           item.clase = m.clase || '';
-          item.unidad = m.unidad || 'unidad';
+          if (!soportaConversionRolloMetro(m) || (item.unidad !== 'metro' && item.unidad !== 'rollo')) {
+            item.unidad = resolverUnidadSolicitadaIA(item, m);
+          }
           item.confianza = 'alta';
           item._editado = false;
           if (m.esHerramienta) item.reqDevolucion = true;
@@ -9534,6 +10028,7 @@ function modalEscanearListaIA(opciones = {}) {
           items: conMat.map((it) => ({
             materialId: it.materialId,
             cantidad: it.cantidad,
+            unidad: it.unidad || '',
             reqDevolucion: !!it.reqDevolucion
           })),
           desdeEscanerIA: true,
@@ -9571,11 +10066,15 @@ function modalEscanearListaIA(opciones = {}) {
           nota: d.nota,
           items: conMat.map((it) => {
             const m = estado.materiales.find((x) => x.id === it.materialId);
+            const esDual = !!(m && soportaConversionRolloMetro(m));
+            const uni = (esDual && (it.unidad === 'metro' || it.unidad === 'rollo'))
+              ? it.unidad
+              : (m ? m.unidad : it.unidad);
             return {
               materialId: it.materialId,
               nombre: m ? m.nombre : it.nombreDetectado,
               cantidad: it.cantidad,
-              unidad: m ? m.unidad : it.unidad,
+              unidad: uni,
               reqDevolucion: !!it.reqDevolucion
             };
           }),
@@ -9856,6 +10355,9 @@ function intentarArmarOrdenLocalSiFallaIA(texto) {
     const seg = segmentos[i];
     let cant = 1;
     let resto = seg;
+    let unidadSeg = 'unidad';
+    if (/\brollos?\b/i.test(seg)) unidadSeg = 'rollo';
+    else if (/\b(?:metros?|mts?|m)\b/i.test(seg)) unidadSeg = 'metro';
     const mNum = seg.match(/^(\d+(?:[.,]\d+)?)\s+(?:metros?|mts?|m|unidades?|unds?|rollos?|cajas?|tramos?|juegos?|pares?|tarros?|galon(?:es)?)?\s*(?:de\s+)?(.+)$/i);
     if (mNum) {
       cant = Number(mNum[1].replace(',', '.')) || 1;
@@ -9871,7 +10373,7 @@ function intentarArmarOrdenLocalSiFallaIA(texto) {
       const mapaCol = { amarilla: 'Amarillo', roja: 'Rojo', verde: 'Verde', blanca: 'Blanco', azul: 'Azul', negra: 'Negro' };
       return 'Cable ' + (mapaCol[col.toLowerCase()] || col);
     });
-    itemsCrudos.push({ nombre: resto, textoOriginal: seg, cantidad: cant, unidad: 'unidad' });
+    itemsCrudos.push({ nombre: resto, textoOriginal: seg, cantidad: cant, unidad: unidadSeg });
   }
 
   const itemsDesglosados = desglosarCircuitosIA(itemsCrudos);
@@ -9882,6 +10384,7 @@ function intentarArmarOrdenLocalSiFallaIA(texto) {
       itemsDetectados.push({
         materialId: match.material.id,
         cantidad: it.cantidad,
+        unidad: resolverUnidadSolicitadaIA(it, match.material),
         reqDevolucion: !!match.material.esHerramienta
       });
     }
@@ -10226,6 +10729,7 @@ async function ejecutarRespuesta(json, textoOriginalUsuario = '') {
         return {
           materialId: mat ? mat.id : '',
           cantidad: Number(it.cantidad) || 1,
+          unidad: resolverUnidadSolicitadaIA(it, mat),
           reqDevolucion: !!(it.reqDevolucion || (mat && mat.esHerramienta))
         };
       }).filter((x) => x.materialId);
@@ -10252,6 +10756,7 @@ async function ejecutarRespuesta(json, textoOriginalUsuario = '') {
       return {
         materialId: mat ? mat.id : '',
         cantidad: Number(it.cantidad) || 1,
+        unidad: resolverUnidadSolicitadaIA(it, mat),
         reqDevolucion: !!(it.reqDevolucion || (mat && mat.esHerramienta))
       };
     });
@@ -10334,11 +10839,18 @@ async function ejecutarOrden(json) {
   try {
     const items = (json.items || []).map((it) => {
       const mat = resolverMaterialPorVoz(it);
+      const cant = Number(it.cantidad) || 1;
+      const uni = resolverUnidadSolicitadaIA(it, mat);
+      const esDual = !!(mat && soportaConversionRolloMetro(mat));
+      const cantBase = mat ? convertirAUnidadBase(mat, cant, uni) : cant;
       return {
         materialId: mat ? mat.id : '',
         materialNombre: mat ? mat.nombre : it.nombre,
-        cantidad: Number(it.cantidad) || 1,
-        unidad: mat ? mat.unidad : (it.unidad || 'unidad'),
+        cantidad: cant,
+        unidad: uni,
+        cantidadUnidadBase: cantBase,
+        unidadBase: mat ? mat.unidad : uni,
+        metrosPorRollo: esDual ? obtenerMetrosPorRollo(mat) : null,
         reqDevolucion: !!(it.reqDevolucion || (mat && mat.esHerramienta)),
         devuelto: false
       };
@@ -10350,7 +10862,7 @@ async function ejecutarOrden(json) {
         responsable: (json.responsables && json.responsables[0]) || '',
         responsables: (json.responsables || []).map((n) => ({ nombre: n, whatsapp: buscarWhatsappResp(n) })),
         nota: json.nota || '',
-        items: [{ materialId: '', cantidad: '' }]
+        items: [{ materialId: '', cantidad: '', unidad: '' }]
       };
       modalOrden(tipo, precarga);
       const msg = 'No pude resolver los materiales exactos. Abrí el formulario para que completes.';
@@ -10360,10 +10872,14 @@ async function ejecutarOrden(json) {
     }
 
     if (tipo === 'salida') {
+      const reqPorMat = {};
       for (const it of items) {
-        const mat = estado.materiales.find((m) => m.id === it.materialId);
-        if (mat && it.cantidad > (Number(mat.cantidad) || 0)) {
-          const msg = `Stock insuficiente de "${mat.nombre}". Disponible: ${fmtNum(mat.cantidad)} ${mat.unidad}. Te abro la orden para ajustar.`;
+        reqPorMat[it.materialId] = roundPrec((reqPorMat[it.materialId] || 0) + (Number(it.cantidadUnidadBase) || 0), 8);
+      }
+      for (const matId of Object.keys(reqPorMat)) {
+        const mat = estado.materiales.find((m) => m.id === matId);
+        if (mat && reqPorMat[matId] > (Number(mat.cantidad) || 0) + 1e-6) {
+          const msg = `Stock insuficiente de "${mat.nombre}". Disponible: ${formatearStockCompacto(mat)}. Te abro la orden para ajustar.`;
           agregarAlHistorial('agente', msg);
           actualizarPanel();
           toast(msg, 'error');

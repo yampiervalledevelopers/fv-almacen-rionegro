@@ -40,6 +40,94 @@ function deltaStock(tipo, cantidad) {
   return tipo === 'salida' ? -c : c;
 }
 
+export function roundPrec(n, dec = 8) {
+  const f = 10 ** dec;
+  return Math.round((Number(n) || 0) * f) / f;
+}
+
+/**
+ * Devuelve cuantos metros trae cada rollo de un material.
+ * - Si tiene `metrosPorRollo` guardado (> 0), usa ese valor.
+ * - Si su unidad base es `rollo` y no tiene `metrosPorRollo` aun, intenta
+ *   detectar medidas explicitas en el nombre (ej. "ROLLO 50 MTS" -> 50) o usa 100 m por defecto.
+ */
+export function obtenerMetrosPorRollo(material) {
+  if (!material) return 0;
+  const explicito = Number(material.metrosPorRollo);
+  if (explicito > 0) return explicito;
+  const u = String(material.unidad || '').toLowerCase().trim();
+  if (u === 'rollo') {
+    const nom = String(material.nombre || '');
+    const m = nom.match(/(?:rollo\s*(?:de|x)?\s*|x\s*)?(\d{2,4}(?:[.,]\d+)?)\s*(?:mts?|metros?|m)\b/i);
+    if (m) {
+      const detectado = Number(m[1].replace(',', '.'));
+      if (detectado >= 10 && detectado <= 5000) return detectado;
+    }
+    return 100;
+  }
+  return 0;
+}
+
+export function soportaConversionRolloMetro(material) {
+  if (!material) return false;
+  const u = String(material.unidad || '').toLowerCase().trim();
+  return (u === 'rollo' || u === 'metro') && obtenerMetrosPorRollo(material) > 0;
+}
+
+export function convertirCantidadEntreUnidades(cantidad, unidadOrigen, unidadDestino, metrosPorRollo) {
+  const c = Number(cantidad) || 0;
+  const uO = String(unidadOrigen || '').toLowerCase().trim();
+  const uD = String(unidadDestino || '').toLowerCase().trim();
+  const mpr = Number(metrosPorRollo) || 0;
+  if (!uO || !uD || uO === uD || mpr <= 0) return c;
+  if (uO === 'metro' && uD === 'rollo') return roundPrec(c / mpr, 8);
+  if (uO === 'rollo' && uD === 'metro') return roundPrec(c * mpr, 4);
+  return c;
+}
+
+export function convertirAUnidadBase(material, cantidad, unidadElegida) {
+  if (!material) return Number(cantidad) || 0;
+  const uBase = material.unidad || 'unidad';
+  const uElegida = unidadElegida || uBase;
+  const mpr = obtenerMetrosPorRollo(material);
+  return convertirCantidadEntreUnidades(cantidad, uElegida, uBase, mpr);
+}
+
+export function desglosarRollosYMetros(material, cantidadBaseOverride = null) {
+  const mpr = obtenerMetrosPorRollo(material);
+  const cantBase = cantidadBaseOverride !== null
+    ? (Number(cantidadBaseOverride) || 0)
+    : (Number(material && material.cantidad) || 0);
+  const uBase = String((material && material.unidad) || 'rollo').toLowerCase().trim();
+  const totalMetrosRaw = uBase === 'rollo' ? (cantBase * mpr) : cantBase;
+  const signo = totalMetrosRaw < 0 ? -1 : 1;
+  const absMetros = Math.round(Math.abs(totalMetrosRaw) * 100) / 100;
+  if (mpr <= 0) {
+    return {
+      metrosPorRollo: 0,
+      totalMetros: signo * absMetros,
+      totalRollos: cantBase,
+      rollosCompletos: 0,
+      metrosSueltos: signo * absMetros
+    };
+  }
+  let rollosCompletos = Math.floor((absMetros + 1e-4) / mpr);
+  let metrosSueltos = Math.round((absMetros - rollosCompletos * mpr) * 100) / 100;
+  if (metrosSueltos < 0) metrosSueltos = 0;
+  if (metrosSueltos >= mpr - 1e-3) {
+    rollosCompletos += 1;
+    metrosSueltos = 0;
+  }
+  const totalRollos = roundPrec(signo * (absMetros / mpr), 8);
+  return {
+    metrosPorRollo: mpr,
+    totalMetros: signo * absMetros,
+    totalRollos,
+    rollosCompletos: signo * rollosCompletos,
+    metrosSueltos: signo * metrosSueltos
+  };
+}
+
 function generarNumeroOrden(tipo) {
   const p = tipo === 'salida' ? 'SAL' : tipo === 'entrada' ? 'ENT' : 'DEV';
   const d = new Date();
@@ -67,14 +155,20 @@ export function escucharMateriales(callback, onError) {
 }
 
 export async function agregarMaterial(datos) {
+  const unidad = datos.unidad || 'unidad';
+  const mpr = Number(datos.metrosPorRollo) > 0
+    ? Number(datos.metrosPorRollo)
+    : (unidad === 'rollo' ? obtenerMetrosPorRollo({ ...datos, unidad }) : null);
   const base = {
     codigo: datos.codigo || '',
     nombre: datos.nombre || '',
     categoria: datos.categoria || 'Sin clasificar',
     clase: datos.clase || '',
     cantidad: Number(datos.cantidad) || 0,
-    unidad: datos.unidad || 'unidad',
+    unidad,
+    metrosPorRollo: mpr,
     minimo: Number(datos.minimo) || 0,
+    unidadMinimo: datos.unidadMinimo || null,
     ubicacion: datos.ubicacion || '',
     nota: datos.nota || '',
     esHerramienta: !!datos.esHerramienta,
@@ -102,6 +196,12 @@ export async function actualizarMaterial(id, cambios) {
   ['cantidad', 'minimo'].forEach((k) => {
     if (cambios[k] !== undefined) limpio[k] = Number(cambios[k]) || 0;
   });
+  if (cambios.metrosPorRollo !== undefined) {
+    limpio.metrosPorRollo = Number(cambios.metrosPorRollo) > 0 ? Number(cambios.metrosPorRollo) : null;
+  }
+  if (cambios.unidadMinimo !== undefined) {
+    limpio.unidadMinimo = cambios.unidadMinimo || null;
+  }
   if (cambios.esHerramienta !== undefined) limpio.esHerramienta = !!cambios.esHerramienta;
   ['serial', 'marca', 'modelo', 'estadoHerr', 'responsableActual', 'frenteActual'].forEach((k) => {
     if (cambios[k] !== undefined) limpio[k] = cambios[k];
@@ -128,24 +228,31 @@ export async function importarMateriales(lista, existentes) {
     const ya = porNombre[clave];
     if (ya) {
       const ref = doc(db, COL_MATERIALES, ya.id);
+      const cantSumar = convertirAUnidadBase(ya, Number(it.cantidad) || 0, it.unidad || ya.unidad);
       const upd = {
-        cantidad: increment(Number(it.cantidad) || 0),
+        cantidad: increment(cantSumar),
         actualizado: serverTimestamp()
       };
       if (it.codigo) upd.codigo = it.codigo;
       if (it.categoria && it.categoria !== 'Sin clasificar') upd.categoria = it.categoria;
       if (it.clase) upd.clase = it.clase;
+      if (Number(it.metrosPorRollo) > 0) upd.metrosPorRollo = Number(it.metrosPorRollo);
       batch.update(ref, upd);
       actualizados++;
     } else {
       const ref = doc(collection(db, COL_MATERIALES));
+      const u = it.unidad || 'unidad';
+      const mpr = Number(it.metrosPorRollo) > 0
+        ? Number(it.metrosPorRollo)
+        : (u === 'rollo' ? obtenerMetrosPorRollo({ ...it, unidad: u }) : null);
       batch.set(ref, {
         codigo: it.codigo || '',
         nombre: it.nombre || '',
         categoria: it.categoria || 'Sin clasificar',
         clase: it.clase || '',
         cantidad: Number(it.cantidad) || 0,
-        unidad: it.unidad || 'unidad',
+        unidad: u,
+        metrosPorRollo: mpr,
         minimo: 0,
         ubicacion: '',
         nota: 'Importado con IA / PDF',
@@ -166,8 +273,9 @@ export async function registrarMovimiento(mov) {
   const cantidad = Number(mov.cantidad) || 0;
   if (cantidad <= 0) throw new Error('La cantidad debe ser mayor a cero.');
 
+  const cantidadBase = Number(mov.cantidadUnidadBase) > 0 ? Number(mov.cantidadUnidadBase) : cantidad;
   const tipo = ['entrada', 'salida', 'devolucion'].includes(mov.tipo) ? mov.tipo : 'salida';
-  const delta = deltaStock(tipo, cantidad);
+  const delta = deltaStock(tipo, cantidadBase);
 
   // Si se pasa una fecha personalizada (ISO string), se usa un Timestamp;
   // de lo contrario se emplea serverTimestamp().
@@ -185,6 +293,9 @@ export async function registrarMovimiento(mov) {
     materialNombre: mov.materialNombre || '',
     cantidad,
     unidad: mov.unidad || 'unidad',
+    cantidadUnidadBase: cantidadBase,
+    unidadBase: mov.unidadBase || mov.unidad || 'unidad',
+    metrosPorRollo: Number(mov.metrosPorRollo) > 0 ? Number(mov.metrosPorRollo) : null,
     frente: mov.frente || '',
     contrato: mov.contrato || '',
     proveedor: mov.proveedor || '',
@@ -222,14 +333,21 @@ export async function registrarOrden(orden) {
   const tipo = ['entrada', 'salida', 'devolucion'].includes(orden.tipo) ? orden.tipo : 'salida';
   const items = (orden.items || [])
     .filter((it) => it.materialId && (Number(it.cantidad) || 0) > 0)
-    .map((it) => ({
-      materialId: it.materialId,
-      materialNombre: it.materialNombre || '',
-      cantidad: Number(it.cantidad) || 0,
-      unidad: it.unidad || 'unidad',
-      reqDevolucion: !!it.reqDevolucion,
-      devuelto: !!it.devuelto
-    }));
+    .map((it) => {
+      const cant = Number(it.cantidad) || 0;
+      const cantBase = Number(it.cantidadUnidadBase) > 0 ? Number(it.cantidadUnidadBase) : cant;
+      return {
+        materialId: it.materialId,
+        materialNombre: it.materialNombre || '',
+        cantidad: cant,
+        unidad: it.unidad || 'unidad',
+        cantidadUnidadBase: cantBase,
+        unidadBase: it.unidadBase || it.unidad || 'unidad',
+        metrosPorRollo: Number(it.metrosPorRollo) > 0 ? Number(it.metrosPorRollo) : null,
+        reqDevolucion: !!it.reqDevolucion,
+        devuelto: !!it.devuelto
+      };
+    });
 
   if (items.length === 0) throw new Error('Agrega al menos un material con cantidad valida.');
 
@@ -247,7 +365,7 @@ export async function registrarOrden(orden) {
   if (!esPedidoPendiente) {
     const deltasPorMaterial = {};
     for (const it of items) {
-      deltasPorMaterial[it.materialId] = (deltasPorMaterial[it.materialId] || 0) + deltaStock(tipo, it.cantidad);
+      deltasPorMaterial[it.materialId] = roundPrec((deltasPorMaterial[it.materialId] || 0) + deltaStock(tipo, it.cantidadUnidadBase), 8);
       const movRef = doc(collection(db, COL_MOVIMIENTOS));
       batch.set(movRef, {
         tipo,
@@ -255,6 +373,9 @@ export async function registrarOrden(orden) {
         materialNombre: it.materialNombre,
         cantidad: it.cantidad,
         unidad: it.unidad,
+        cantidadUnidadBase: it.cantidadUnidadBase,
+        unidadBase: it.unidadBase,
+        metrosPorRollo: it.metrosPorRollo,
         frente: orden.frente || '',
         contrato: orden.contrato || '',
         proveedor: orden.proveedor || '',
@@ -302,8 +423,8 @@ export async function registrarOrden(orden) {
 }
 
 // Recibe un pedido. recepcion = { lineas: [{materialId, materialNombre, unidad,
-// pedido, recibido}], adiciones: [{nuevo, materialId?, materialNombre, unidad,
-// cantidad, categoria?, clase?, codigo?}] }. Suma al stock lo recibido y las
+// pedido, recibido, recibidoUnidadBase?}], adiciones: [{nuevo, materialId?, materialNombre, unidad,
+// cantidad, cantidadUnidadBase?, metrosPorRollo?, categoria?, clase?, codigo?}] }. Suma al stock lo recibido y las
 // adiciones, crea materiales nuevos si aplica y guarda un resumen de recepcion.
 export async function recibirOrden(orden, recepcion, usuario) {
   const lineas = (recepcion && recepcion.lineas) || [];
@@ -311,8 +432,8 @@ export async function recibirOrden(orden, recepcion, usuario) {
   const fecha = serverTimestamp();
   const batch = writeBatch(db);
 
-  const incrementos = {};   // materialId existente -> cantidad a sumar
-  const movimientos = [];   // { materialId, materialNombre, cantidad, unidad, nota }
+  const incrementos = {};   // materialId existente -> cantidad base a sumar
+  const movimientos = [];   // { materialId, materialNombre, cantidad, unidad, cantidadUnidadBase, unidadBase, metrosPorRollo, nota }
   const regLineas = [];
   const regAdiciones = [];
   let hayFalta = false;
@@ -322,11 +443,21 @@ export async function recibirOrden(orden, recepcion, usuario) {
   for (const ln of lineas) {
     const pedido = Number(ln.pedido) || 0;
     const recibido = Number(ln.recibido) || 0;
+    const recibidoBase = Number(ln.recibidoUnidadBase) > 0 ? Number(ln.recibidoUnidadBase) : recibido;
     if (recibido < pedido) hayFalta = true;
     if (recibido > pedido) hayAdicion = true;
     if (recibido > 0 && ln.materialId) {
-      incrementos[ln.materialId] = (incrementos[ln.materialId] || 0) + recibido;
-      movimientos.push({ materialId: ln.materialId, materialNombre: ln.materialNombre || '', cantidad: recibido, unidad: ln.unidad || 'unidad', nota: 'Recepcion de pedido ' + (orden.numero || '') });
+      incrementos[ln.materialId] = roundPrec((incrementos[ln.materialId] || 0) + recibidoBase, 8);
+      movimientos.push({
+        materialId: ln.materialId,
+        materialNombre: ln.materialNombre || '',
+        cantidad: recibido,
+        unidad: ln.unidad || 'unidad',
+        cantidadUnidadBase: recibidoBase,
+        unidadBase: ln.unidadBase || ln.unidad || 'unidad',
+        metrosPorRollo: Number(ln.metrosPorRollo) > 0 ? Number(ln.metrosPorRollo) : null,
+        nota: 'Recepcion de pedido ' + (orden.numero || '')
+      });
     }
     regLineas.push({ materialId: ln.materialId || '', materialNombre: ln.materialNombre || '', unidad: ln.unidad || 'unidad', pedido, recibido });
   }
@@ -338,24 +469,48 @@ export async function recibirOrden(orden, recepcion, usuario) {
     hayAdicion = true;
     if (ad.nuevo) {
       const matRef = doc(collection(db, COL_MATERIALES));
+      const u = ad.unidad || 'unidad';
+      const mpr = Number(ad.metrosPorRollo) > 0
+        ? Number(ad.metrosPorRollo)
+        : (u === 'rollo' ? obtenerMetrosPorRollo({ nombre: ad.materialNombre, unidad: u }) : null);
       batch.set(matRef, {
         codigo: ad.codigo || '',
         nombre: ad.materialNombre || '',
         categoria: ad.categoria || 'Sin clasificar',
         clase: ad.clase || '',
         cantidad: cantidad,
-        unidad: ad.unidad || 'unidad',
+        unidad: u,
+        metrosPorRollo: mpr,
         minimo: 0,
         ubicacion: '',
         nota: 'Creado en recepcion de pedido ' + (orden.numero || ''),
         creado: fecha,
         actualizado: fecha
       });
-      movimientos.push({ materialId: matRef.id, materialNombre: ad.materialNombre || '', cantidad, unidad: ad.unidad || 'unidad', nota: 'Material nuevo en recepcion ' + (orden.numero || '') });
-      regAdiciones.push({ materialId: matRef.id, materialNombre: ad.materialNombre || '', unidad: ad.unidad || 'unidad', cantidad, nuevo: true });
+      movimientos.push({
+        materialId: matRef.id,
+        materialNombre: ad.materialNombre || '',
+        cantidad,
+        unidad: u,
+        cantidadUnidadBase: cantidad,
+        unidadBase: u,
+        metrosPorRollo: mpr,
+        nota: 'Material nuevo en recepcion ' + (orden.numero || '')
+      });
+      regAdiciones.push({ materialId: matRef.id, materialNombre: ad.materialNombre || '', unidad: u, cantidad, nuevo: true });
     } else if (ad.materialId) {
-      incrementos[ad.materialId] = (incrementos[ad.materialId] || 0) + cantidad;
-      movimientos.push({ materialId: ad.materialId, materialNombre: ad.materialNombre || '', cantidad, unidad: ad.unidad || 'unidad', nota: 'Adicion en recepcion ' + (orden.numero || '') });
+      const cantBase = Number(ad.cantidadUnidadBase) > 0 ? Number(ad.cantidadUnidadBase) : cantidad;
+      incrementos[ad.materialId] = roundPrec((incrementos[ad.materialId] || 0) + cantBase, 8);
+      movimientos.push({
+        materialId: ad.materialId,
+        materialNombre: ad.materialNombre || '',
+        cantidad,
+        unidad: ad.unidad || 'unidad',
+        cantidadUnidadBase: cantBase,
+        unidadBase: ad.unidadBase || ad.unidad || 'unidad',
+        metrosPorRollo: Number(ad.metrosPorRollo) > 0 ? Number(ad.metrosPorRollo) : null,
+        nota: 'Adicion en recepcion ' + (orden.numero || '')
+      });
       regAdiciones.push({ materialId: ad.materialId, materialNombre: ad.materialNombre || '', unidad: ad.unidad || 'unidad', cantidad, nuevo: false });
     }
   }
@@ -373,7 +528,11 @@ export async function recibirOrden(orden, recepcion, usuario) {
     const movRef = doc(collection(db, COL_MOVIMIENTOS));
     batch.set(movRef, {
       tipo: 'entrada', materialId: mv.materialId, materialNombre: mv.materialNombre,
-      cantidad: mv.cantidad, unidad: mv.unidad, frente: '', contrato: '',
+      cantidad: mv.cantidad, unidad: mv.unidad,
+      cantidadUnidadBase: mv.cantidadUnidadBase,
+      unidadBase: mv.unidadBase,
+      metrosPorRollo: mv.metrosPorRollo,
+      frente: '', contrato: '',
       proveedor: orden.proveedor || '', responsable: orden.responsable || '',
       nota: mv.nota, usuario: usuario || '', fecha, ordenId: orden.id, ordenNumero: orden.numero || ''
     });
@@ -416,7 +575,8 @@ export async function eliminarMovimiento(mov, ajustarStock) {
   if (!mov || !mov.id) throw new Error('Movimiento invalido.');
   const batch = writeBatch(db);
   if (ajustarStock && mov.materialId) {
-    const deltaOriginal = deltaStock(mov.tipo, Number(mov.cantidad) || 0);
+    const cantBase = Number(mov.cantidadUnidadBase) > 0 ? Number(mov.cantidadUnidadBase) : (Number(mov.cantidad) || 0);
+    const deltaOriginal = deltaStock(mov.tipo, cantBase);
     batch.update(doc(db, COL_MATERIALES, mov.materialId), {
       cantidad: increment(-deltaOriginal),
       actualizado: serverTimestamp()
@@ -439,8 +599,9 @@ export async function eliminarOrden(orden, movimientosLigados, idsMaterialesAjus
   for (const mv of (movimientosLigados || [])) {
     if (mv && mv.id) batch.delete(doc(db, COL_MOVIMIENTOS, mv.id));
     if (mv && mv.materialId && ajustables.has(mv.materialId)) {
-      const deltaOriginal = deltaStock(mv.tipo, Number(mv.cantidad) || 0);
-      ajustePorMaterial[mv.materialId] = (ajustePorMaterial[mv.materialId] || 0) + deltaOriginal;
+      const cantBase = Number(mv.cantidadUnidadBase) > 0 ? Number(mv.cantidadUnidadBase) : (Number(mv.cantidad) || 0);
+      const deltaOriginal = deltaStock(mv.tipo, cantBase);
+      ajustePorMaterial[mv.materialId] = roundPrec((ajustePorMaterial[mv.materialId] || 0) + deltaOriginal, 8);
     }
   }
   for (const matId in ajustePorMaterial) {
