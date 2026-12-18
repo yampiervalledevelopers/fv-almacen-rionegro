@@ -26,7 +26,7 @@ import {
   convertirCantidadEntreUnidades, convertirAUnidadBase, desglosarRollosYMetros,
   esCategoriaTablerosProtecciones, normalizarAsignacionesFrente,
   resumenAsignacionesFrente, descontarAsignacionesPorSalida, actualizarAsignacionesFrente
-} from './db.js?v=85';
+} from './db.js?v=86';
 
 /* ------------------------------------------------------------------ */
 /* Estado global                                                       */
@@ -1871,6 +1871,377 @@ function inyectarExtras() {
       grid-template-columns: 1fr;
     }
   }
+  /* --- Constructor Rapido Multi-Seleccion de Ordenes y Kits (v86) --- */
+  .despacho-rapido-panel {
+    background: linear-gradient(145deg, rgba(8, 24, 54, 0.92), rgba(4, 14, 34, 0.95));
+    border: 1px solid rgba(0, 200, 255, 0.3);
+    border-radius: 12px;
+    padding: 11px 13px;
+    margin: 10px 0 12px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+  .oq-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 9px;
+  }
+  .oq-tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .oq-tab-btn {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--texto-dim);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 11px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .oq-tab-btn:hover {
+    border-color: rgba(0, 200, 255, 0.45);
+    color: #fff;
+  }
+  .oq-tab-btn.activa {
+    background: rgba(0, 200, 255, 0.16);
+    border-color: #00c8ff;
+    color: #bae6fd;
+  }
+  .oq-filtros-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 7px;
+  }
+  .oq-filtros-bar input[type="search"] {
+    flex: 1;
+    min-width: 210px;
+    padding: 8px 11px;
+    font-size: 13px;
+    border-color: rgba(0, 200, 255, 0.35);
+  }
+  .oq-cat-chips {
+    display: flex;
+    gap: 5px;
+    overflow-x: auto;
+    padding-bottom: 5px;
+    margin-bottom: 6px;
+    scrollbar-width: thin;
+  }
+  .oq-chip {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex: none;
+    transition: all 0.14s ease;
+  }
+  .oq-chip:hover {
+    border-color: rgba(0, 200, 255, 0.45);
+    color: #fff;
+  }
+  .oq-chip.activo {
+    background: rgba(0, 200, 255, 0.2);
+    border-color: #00c8ff;
+    color: #e0f2fe;
+  }
+  .oq-resultados {
+    max-height: 230px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-right: 3px;
+  }
+  .oq-row {
+    display: grid;
+    grid-template-columns: 26px 1fr auto;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    transition: background 0.13s ease, border-color 0.13s ease;
+  }
+  .oq-row:hover {
+    background: rgba(0, 200, 255, 0.06);
+    border-color: rgba(0, 200, 255, 0.22);
+  }
+  .oq-row.seleccionado {
+    background: rgba(0, 200, 255, 0.12);
+    border-color: rgba(0, 200, 255, 0.48);
+  }
+  .oq-row input.oq-chk {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: #00c8ff;
+    cursor: pointer;
+  }
+  .oq-row-info {
+    min-width: 0;
+    cursor: pointer;
+  }
+  .oq-row-nom {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #f1f5f9;
+    line-height: 1.3;
+    word-break: break-word;
+  }
+  .oq-row-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin-top: 2px;
+    font-size: 10.5px;
+    color: var(--texto-mute);
+  }
+  .oq-badge-enlista {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(16, 185, 129, 0.18);
+    color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+  }
+  .oq-row-ctrl {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  .oq-row-ctrl select.oq-uni {
+    width: 102px;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 4px;
+    border-color: rgba(0, 200, 255, 0.4);
+    color: #7dd3fc;
+  }
+  .oq-btn-uno {
+    background: rgba(0, 200, 255, 0.14);
+    border: 1px solid rgba(0, 200, 255, 0.4);
+    color: #7dd3fc;
+    font-weight: 800;
+    font-size: 14px;
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+  .oq-btn-uno:hover {
+    background: #00c8ff;
+    color: #04122b;
+  }
+  .cant-stepper {
+    display: inline-flex;
+    align-items: center;
+    background: rgba(2, 10, 28, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 7px;
+    overflow: hidden;
+  }
+  .cant-stepper button {
+    background: rgba(255, 255, 255, 0.05);
+    border: none;
+    color: #bae6fd;
+    width: 24px;
+    height: 29px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 0;
+  }
+  .cant-stepper button:hover {
+    background: rgba(0, 200, 255, 0.22);
+    color: #fff;
+  }
+  .cant-stepper input {
+    width: 58px !important;
+    border: none !important;
+    border-left: 1px solid rgba(255, 255, 255, 0.09) !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.09) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    text-align: center;
+    padding: 4px 3px !important;
+    font-size: 12.5px !important;
+    font-weight: 700;
+    color: #fff;
+  }
+  .oq-footer-canasta {
+    margin-top: 9px;
+    padding-top: 9px;
+    border-top: 1px solid rgba(0, 200, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .oq-canasta-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    flex: 1;
+    min-width: 180px;
+    max-height: 60px;
+    overflow-y: auto;
+  }
+  .oq-canasta-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10.5px;
+    background: rgba(0, 200, 255, 0.14);
+    border: 1px solid rgba(0, 200, 255, 0.36);
+    color: #e0f2fe;
+    padding: 2px 6px;
+    border-radius: 999px;
+    max-width: 220px;
+  }
+  .oq-canasta-chip span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .oq-canasta-chip button {
+    background: none;
+    border: none;
+    color: #93c5fd;
+    cursor: pointer;
+    padding: 0 2px;
+    font-size: 11px;
+    line-height: 1;
+  }
+  .oq-canasta-chip button:hover {
+    color: #ff9db0;
+  }
+  .orden-item-compacto {
+    display: grid;
+    grid-template-columns: 28px 1fr auto auto 32px;
+    gap: 8px;
+    align-items: center;
+    padding: 7px 9px;
+    margin-bottom: 6px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+  }
+  .orden-item-compacto.sin-reqdev {
+    grid-template-columns: 28px 1fr auto 32px;
+  }
+  .orden-item-compacto:hover {
+    border-color: rgba(0, 200, 255, 0.25);
+  }
+  .ord-item-idx {
+    font-size: 11px;
+    font-weight: 800;
+    color: #7dd3fc;
+    text-align: center;
+  }
+  .ord-item-info {
+    min-width: 0;
+  }
+  .ord-item-nom-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .ord-item-nom {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #f8fafc;
+  }
+  .ord-item-stock {
+    font-size: 10.5px;
+    color: var(--texto-mute);
+  }
+  .ord-item-edit-btn {
+    background: none;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #93c5fd;
+    font-size: 10.5px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .ord-item-edit-btn:hover {
+    border-color: #00c8ff;
+    color: #fff;
+  }
+  .ord-item-uni-tag {
+    font-size: 11px;
+    color: #cbd5e1;
+    min-width: 48px;
+  }
+  .oq-paste-area {
+    width: 100%;
+    min-height: 118px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    padding: 9px 11px;
+    border-radius: 9px;
+    resize: vertical;
+  }
+  .oq-paste-aviso {
+    margin-top: 7px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.38);
+    color: #fde68a;
+  }
+  body.modo-solo-lectura .inv-col-sel,
+  body.modo-solo-lectura #inv-barra-seleccion {
+    display: none !important;
+  }
+  tr[data-fila].inv-fila-sel > td {
+    background: rgba(0, 200, 255, 0.09) !important;
+  }
+  @media (max-width: 700px) {
+    .oq-row {
+      grid-template-columns: 24px 1fr;
+    }
+    .oq-row-ctrl {
+      grid-column: 1 / -1;
+      justify-content: flex-end;
+    }
+    .orden-item-compacto,
+    .orden-item-compacto.sin-reqdev {
+      grid-template-columns: 24px 1fr 30px;
+    }
+    .orden-item-compacto .orden-cant-box,
+    .orden-item-compacto .chk-req-dev {
+      grid-column: 2 / 3;
+      justify-self: start;
+    }
+  }
   @media print {
     .banner-solo-lectura { display: none !important; }
   }
@@ -2222,21 +2593,106 @@ function inyectarExtras() {
     tablaMov.parentElement.insertBefore(hintMov, tablaMov);
   }
 
-  // ---- Encabezado de inventario: la 3a columna pasa a ser "Clase" ----
+  // ---- Encabezado de inventario: casilla de seleccion multiple + "Clase" ----
   // (el "Tipo"/categoria ahora es el encabezado de cada grupo).
   const theadInv = $('#tabla-inventario thead tr');
   if (theadInv) {
     theadInv.innerHTML = `
+      <th class="cen inv-col-sel" style="width:34px"><input type="checkbox" id="inv-chk-all" title="Seleccionar materiales visibles" style="width:auto;margin:0;accent-color:#00c8ff;cursor:pointer" /></th>
       <th>Codigo</th><th>Material</th><th>Clase</th>
       <th class="der">Cantidad</th><th>Unidad</th><th class="der">Minimo</th>
       <th>Ubicacion</th><th class="cen">Acciones</th>`;
   }
   const tablaInv = $('#tabla-inventario');
   if (tablaInv && tablaInv.parentElement) {
+    const barraSelInv = document.createElement('div');
+    barraSelInv.className = 'ord-sel-bar';
+    barraSelInv.id = 'inv-barra-seleccion';
+    barraSelInv.hidden = true;
+    barraSelInv.innerHTML = `
+      <div style="font-size:12.5px;color:#e2e8f0;font-weight:700">
+        ✅ <span id="inv-sel-count">0</span> material(es) seleccionado(s)
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="btn-primary" id="inv-btn-add-activa" hidden style="font-size:12px;padding:5px 11px;background:linear-gradient(135deg,#10b981,#059669);color:#fff">➕ Agregar a orden abierta</button>
+        <button type="button" class="btn-primary" id="inv-btn-ord-salida" style="font-size:12px;padding:5px 11px">📤 Crear Orden de Salida</button>
+        <button type="button" class="btn-ghost" id="inv-btn-ord-entrada" style="font-size:12px;padding:5px 11px;border-color:rgba(0,200,255,0.45);color:#7dd3fc">📥 Crear Pedido / Entrada</button>
+        <button type="button" class="btn-ghost" id="inv-btn-crear-kit" style="font-size:12px;padding:5px 11px">🧰 Crear Kit</button>
+        <button type="button" class="btn-ghost" id="inv-btn-clear-sel" style="font-size:12px;padding:5px 10px">✕ Quitar selección</button>
+      </div>`;
+    tablaInv.parentElement.parentElement.insertBefore(barraSelInv, tablaInv.parentElement);
+
     const hintInv = document.createElement('div');
     hintInv.className = 'mov-hint';
-    hintInv.innerHTML = '💡 El inventario se agrupa por <b>Tipo</b> y <b>Clase</b>. En <b>Tableros y Protección</b>: haz <b>1 clic</b> sobre el ítem para ver el destino por unidad, clic en <b>👁</b> para la ficha completa o <b>doble clic</b> (administrador) para marcar frentes.';
+    hintInv.innerHTML = '💡 El inventario se agrupa por <b>Tipo</b> y <b>Clase</b>. Marca varios materiales con <b>☑️</b> para despacharlos todos juntos en una sola orden. En <b>Tableros y Protección</b>: <b>1 clic</b> despliega el destino por unidad, <b>👁</b> abre la ficha completa y <b>doble clic</b> (administrador) marca frentes.';
     tablaInv.parentElement.insertBefore(hintInv, tablaInv);
+
+    const construirLoteSeleccionInv = () => {
+      const lote = [];
+      for (const mid of invSeleccionados) {
+        const m = estado.materiales.find((x) => x.id === mid);
+        if (!m) continue;
+        lote.push({ materialId: m.id, cantidad: 1, unidad: m.unidad || 'unidad', reqDevolucion: !!m.esHerramienta });
+      }
+      return lote;
+    };
+
+    const chkAllInv = $('#inv-chk-all');
+    if (chkAllInv) {
+      chkAllInv.addEventListener('change', () => {
+        $$('#cuerpo-inventario tr[data-fila]:not([hidden]) .inv-chk-mat').forEach((chk) => {
+          const mid = chk.dataset.matId;
+          if (chkAllInv.checked) invSeleccionados.add(mid);
+          else invSeleccionados.delete(mid);
+          chk.checked = chkAllInv.checked;
+          const tr = chk.closest('tr[data-fila]');
+          if (tr) tr.classList.toggle('inv-fila-sel', chkAllInv.checked);
+        });
+        actualizarBarraSeleccionInv();
+      });
+    }
+
+    $('#inv-btn-clear-sel')?.addEventListener('click', () => {
+      invSeleccionados.clear();
+      renderInventario();
+    });
+    $('#inv-btn-add-activa')?.addEventListener('click', () => {
+      if (!exigirPermisoEdicion()) return;
+      const vOrd = ventanas.lista.slice().reverse().find((w) => w.multitarea && typeof w.agregarItemsExternos === 'function');
+      if (!vOrd) { toast('No hay una orden abierta o minimizada.', 'error'); return; }
+      const lote = construirLoteSeleccionInv();
+      if (lote.length === 0) return;
+      invSeleccionados.clear();
+      renderInventario();
+      vOrd.agregarItemsExternos(lote);
+    });
+    $('#inv-btn-ord-salida')?.addEventListener('click', () => {
+      if (!exigirPermisoEdicion()) return;
+      const lote = construirLoteSeleccionInv();
+      if (lote.length === 0) return;
+      invSeleccionados.clear();
+      renderInventario();
+      $('.menu-item[data-vista="ordenes"]')?.click();
+      modalOrden('salida', { aviso: `📤 ${lote.length} material(es) cargados desde Inventario. Ajusta cantidades y confirma la salida.`, items: lote });
+    });
+    $('#inv-btn-ord-entrada')?.addEventListener('click', () => {
+      if (!exigirPermisoEdicion()) return;
+      const lote = construirLoteSeleccionInv();
+      if (lote.length === 0) return;
+      invSeleccionados.clear();
+      renderInventario();
+      $('.menu-item[data-vista="ordenes"]')?.click();
+      modalOrden('entrada', { aviso: `📥 ${lote.length} material(es) cargados desde Inventario. Ajusta cantidades para el pedido.`, items: lote });
+    });
+    $('#inv-btn-crear-kit')?.addEventListener('click', () => {
+      if (!exigirPermisoEdicion()) return;
+      const lote = construirLoteSeleccionInv();
+      if (lote.length === 0) return;
+      invSeleccionados.clear();
+      renderInventario();
+      $('.menu-item[data-vista="kits"]')?.click();
+      modalKit(null, { nombre: '', items: lote });
+    });
   }
 
   // ---- Boton "Nueva categoria" junto a "Nuevo material" ----
@@ -2814,21 +3270,20 @@ function llenarFiltroCategorias() {
   sel.value = actual;
 }
 function materialesFiltrados() {
-  const q = ($('#buscar-material').value || '').toLowerCase().trim();
+  const q = ($('#buscar-material').value || '').trim();
   const cat = $('#filtro-categoria').value;
   return estado.materiales.filter((m) => {
     if (cat && (m.categoria || 'Sin clasificar') !== cat) return false;
     if (!q) return true;
-    if ([m.nombre, m.codigo, m.categoria, m.clase, m.ubicacion].some((v) => String(v || '').toLowerCase().includes(q))) {
-      return true;
-    }
+    if (coincideBusquedaFlexible(m, q)) return true;
     if (esCategoriaTablerosProtecciones(m) && Array.isArray(m.asignacionesFrente)) {
+      const qLow = q.toLowerCase();
       return m.asignacionesFrente.some((a) => a && [
         a.frente ? ('frente ' + a.frente) : '',
         a.frente,
         a.contrato || (a.frente ? contratoDeFrente(a.frente) : ''),
         a.detalle
-      ].some((v) => String(v || '').toLowerCase().includes(q)));
+      ].some((v) => String(v || '').toLowerCase().includes(qLow)));
     }
     return false;
   });
@@ -3033,8 +3488,10 @@ function filaMaterialHtml(m, clase, oculto) {
       : '1 clic: desplegar destino de cada unidad · Clic en 👁: ver ficha ejecutiva completa')
     : 'Doble clic para ver detalles u opciones';
 
+  const estaSel = invSeleccionados.has(m.id);
   const filaPrincipal = `
-    <tr data-fila="${m.id}" class="${esTablero ? ('inv-fila-tablero' + (abierto ? ' inv-tablero-abierto' : '')) : ''}"${oculto ? ' hidden' : ''} title="${esc(tooltipFila)}">
+    <tr data-fila="${m.id}" class="${esTablero ? ('inv-fila-tablero' + (abierto ? ' inv-tablero-abierto' : '')) : ''}${estaSel ? ' inv-fila-sel' : ''}"${oculto ? ' hidden' : ''} title="${esc(tooltipFila)}">
+      <td class="cen inv-col-sel" style="width:34px"><input type="checkbox" class="inv-chk-mat" data-mat-id="${m.id}" ${estaSel ? 'checked' : ''} style="width:auto;margin:0;accent-color:#00c8ff;cursor:pointer" title="Seleccionar para orden o kit" /></td>
       <td class="codigo-cel">${esc(m.codigo || '-')}</td>
       <td>
         <div style="font-weight:${esTablero ? '600' : 'normal'}">${esc(m.nombre)}${esBajoStock(m) ? '<span class="badge-bajo">STOCK BAJO</span>' : ''}</div>
@@ -3059,11 +3516,34 @@ function filaMaterialHtml(m, clase, oculto) {
 
   const filaDetalle = `
     <tr class="inv-frentes-detalle" data-detalle-tablero="${m.id}"${(oculto || !abierto) ? ' hidden' : ''}>
-      <td colspan="8">${htmlPanelInlineTablero(m, res)}</td>
+      <td colspan="9">${htmlPanelInlineTablero(m, res)}</td>
     </tr>`;
 
   return filaPrincipal + filaDetalle;
 }
+// Materiales seleccionados con checkbox en la tabla de Inventario para despacho rapido.
+const invSeleccionados = new Set();
+
+function actualizarBarraSeleccionInv() {
+  const barra = $('#inv-barra-seleccion');
+  const countEl = $('#inv-sel-count');
+  const btnActiva = $('#inv-btn-add-activa');
+  const chkAll = $('#inv-chk-all');
+  if (barra && countEl) {
+    const n = invSeleccionados.size;
+    barra.hidden = n === 0 || !puedeEditar();
+    countEl.textContent = n;
+    if (btnActiva) {
+      const hayOrdActiva = ventanas.lista.some((w) => w.multitarea && typeof w.agregarItemsExternos === 'function');
+      btnActiva.hidden = !hayOrdActiva;
+    }
+  }
+  if (chkAll) {
+    const visibles = $$('#cuerpo-inventario tr[data-fila]:not([hidden]) .inv-chk-mat');
+    chkAll.checked = visibles.length > 0 && visibles.every((c) => invSeleccionados.has(c.dataset.matId));
+  }
+}
+
 // Estado de grupos plegados en el inventario (por Tipo y por Clase).
 // Estado de grupos en el inventario. Se guarda qué está ABIERTO (por defecto todo cerrado).
 const invAbierto = { tipos: new Set(), clases: new Set() };
@@ -3074,6 +3554,9 @@ const herrGruposAbiertos = { tipos: new Set(), clases: new Set() };
 
 function renderInventario() {
   if (!$('#cuerpo-inventario')) return;
+  const idsMatExistentes = new Set(estado.materiales.map((m) => m.id));
+  Array.from(invSeleccionados).forEach((id) => { if (!idsMatExistentes.has(id)) invSeleccionados.delete(id); });
+
   const lista = materialesFiltrados();
   $('#inv-vacio').hidden = estado.materiales.length !== 0;
 
@@ -3094,15 +3577,15 @@ function renderInventario() {
     const clases = Object.keys(porTipo[tipo]).sort((a, b) => a.localeCompare(b));
     const totalTipo = clases.reduce((s, c) => s + porTipo[tipo][c].length, 0);
     const tipoCerrado = !invAbierto.tipos.has(tipo);
-    html += `<tr class="inv-tipo ${tipoCerrado ? '' : 'abierto'}" data-toggle-tipo="${esc(tipo)}"><td colspan="8"><span class="caret">▸</span> ▦ ${esc(tipo)} <span class="conteo">(${totalTipo})</span></td></tr>`;
+    html += `<tr class="inv-tipo ${tipoCerrado ? '' : 'abierto'}" data-toggle-tipo="${esc(tipo)}"><td colspan="9"><span class="caret">▸</span> ▦ ${esc(tipo)} <span class="conteo">(${totalTipo})</span></td></tr>`;
     if (clases.length === 0) {
-      html += `<tr class="inv-vacio-grupo"${tipoCerrado ? ' hidden' : ''}><td colspan="8">Sin materiales todavia en esta categoria.</td></tr>`;
+      html += `<tr class="inv-vacio-grupo"${tipoCerrado ? ' hidden' : ''}><td colspan="9">Sin materiales todavia en esta categoria.</td></tr>`;
     }
     for (const clase of clases) {
       const mats = porTipo[tipo][clase].slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
       const cKey = tipo + '||' + clase;
       const claseCerrada = !invAbierto.clases.has(cKey);
-      html += `<tr class="inv-clase ${claseCerrada ? '' : 'abierto'}" data-toggle-clase="${esc(cKey)}"${tipoCerrado ? ' hidden' : ''}><td colspan="8"><span class="caret">▸</span> ${esc(clase)} <span class="conteo">(${mats.length})</span></td></tr>`;
+      html += `<tr class="inv-clase ${claseCerrada ? '' : 'abierto'}" data-toggle-clase="${esc(cKey)}"${tipoCerrado ? ' hidden' : ''}><td colspan="9"><span class="caret">▸</span> ${esc(clase)} <span class="conteo">(${mats.length})</span></td></tr>`;
       const filasOcultas = tipoCerrado || claseCerrada;
       html += mats.map((m) => filaMaterialHtml(m, clase, filasOcultas)).join('');
     }
@@ -3110,6 +3593,22 @@ function renderInventario() {
 
   const cuerpo = $('#cuerpo-inventario');
   cuerpo.innerHTML = html;
+  actualizarBarraSeleccionInv();
+
+  // Checkboxes de seleccion multiple en Inventario (sin disparar el desplegable de Tableros)
+  cuerpo.querySelectorAll('.inv-chk-mat').forEach((chk) => {
+    chk.addEventListener('click', (e) => e.stopPropagation());
+    chk.addEventListener('dblclick', (e) => e.stopPropagation());
+    chk.addEventListener('change', (e) => {
+      e.stopPropagation();
+      const mid = chk.dataset.matId;
+      if (chk.checked) invSeleccionados.add(mid);
+      else invSeleccionados.delete(mid);
+      const tr = chk.closest('tr[data-fila]');
+      if (tr) tr.classList.toggle('inv-fila-sel', chk.checked);
+      actualizarBarraSeleccionInv();
+    });
+  });
   // Plegar / desplegar grupos
   cuerpo.querySelectorAll('[data-toggle-tipo]').forEach((el) => el.addEventListener('click', () => {
     const t = el.dataset.toggleTipo;
@@ -5645,17 +6144,200 @@ function limpiarBorradorClave(clave) {
   if (!clave) return;
   try { localStorage.removeItem(clave); } catch (e) { /* ignore */ }
 }
+// Busqueda inteligente flexible por palabras independientes (sin importar orden, tildes, #, ni jerga intermedia).
+function coincideBusquedaFlexible(m, consulta) {
+  if (!consulta || !String(consulta).trim()) return true;
+  if (!m) return false;
+  const qRaw = normTxt(consulta);
+  const textoBase = [m.nombre, m.codigo, m.categoria, m.clase, m.ubicacion, m.serial].join(' ');
+  const textoRaw = normTxt(textoBase);
+  if (!/\d/.test(qRaw) && textoRaw.includes(qRaw)) return true;
+
+  const textoJerga = normalizarJergaElectrica(textoBase);
+  const combinado = `${textoRaw} ${textoRaw.replace(/#/g, ' ')} ${textoJerga} ${textoJerga.replace(/#/g, ' ')}`;
+
+  const qPrep = qRaw
+    .replace(/\b(?:tres|3)\s+cuartos\b/g, '3/4')
+    .replace(/\b(?:un|1)\s+cuarto\b/g, '1/4')
+    .replace(/\b(?:tres|3)\s+octavos\b/g, '3/8')
+    .replace(/\b(?:cinco|5)\s+octavos\b/g, '5/8')
+    .replace(/\bmedia\s+pulgada\b/g, '1/2')
+    .replace(/\bde\s+media\b/g, '1/2')
+    .replace(/[#",;()[\]]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const stopWords = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'para', 'con']);
+  const tokens = qPrep.split(' ').filter((tk) => tk && !stopWords.has(tk));
+  if (tokens.length === 0) return true;
+
+  return tokens.every((tk) => {
+    if (tk === 'media' && combinado.includes('1/2')) return true;
+    if (/^\d{1,2}$/.test(tk)) {
+      const reNum = new RegExp(`(?:^|[\\s#/x\\-])${tk}(?:$|[\\s"x/a-z\\-])`, 'i');
+      return reNum.test(combinado);
+    }
+    if (combinado.includes(tk)) return true;
+    if (tk.length >= 4) {
+      const raiz = tk.replace(/(?:es|s)$/, '');
+      if (raiz.length >= 3 && combinado.includes(raiz)) return true;
+    }
+    return false;
+  });
+}
+
+// Fusiona un lote de nuevos items dentro de una lista (orden o kit).
+// Si un material ya existe con la misma unidad, suma su cantidad en lugar de duplicar el renglon.
+function fusionarItemsEnLista(listaActual, nuevosItems, catalogoOverride = null) {
+  const catalogo = catalogoOverride || estado.materiales || [];
+  const lista = (Array.isArray(listaActual) ? listaActual : [])
+    .filter((it) => it && (it.materialId || (it.cantidad !== '' && it.cantidad != null)))
+    .map((it) => ({ ...it }));
+  let agregados = 0;
+  let sumados = 0;
+
+  for (const nv of (Array.isArray(nuevosItems) ? nuevosItems : [])) {
+    if (!nv || !nv.materialId) continue;
+    const cantNum = Number(nv.cantidad);
+    if (!(cantNum > 0)) continue;
+    const mat = catalogo.find((x) => x.id === nv.materialId) || null;
+    const esDual = !!(mat && soportaConversionRolloMetro(mat));
+    const uniFinal = (esDual && (nv.unidad === 'metro' || nv.unidad === 'rollo'))
+      ? nv.unidad
+      : ((mat && mat.unidad) || nv.unidad || 'unidad');
+    const reqDev = nv.reqDevolucion !== undefined ? !!nv.reqDevolucion : !!(mat && mat.esHerramienta);
+
+    const existente = lista.find((ex) => {
+      if (ex.materialId !== nv.materialId) return false;
+      const exUni = ex.unidad || (mat && mat.unidad) || 'unidad';
+      return exUni === uniFinal;
+    });
+
+    if (existente) {
+      existente.cantidad = roundPrec((Number(existente.cantidad) || 0) + cantNum, 4);
+      existente.unidad = uniFinal;
+      if (reqDev) existente.reqDevolucion = true;
+      existente._editandoMat = false;
+      sumados++;
+    } else {
+      lista.push({
+        _id: Date.now() + Math.random(),
+        materialId: nv.materialId,
+        cantidad: roundPrec(cantNum, 4),
+        unidad: uniFinal,
+        reqDevolucion: reqDev,
+        _filtro: '',
+        _editandoMat: false
+      });
+      agregados++;
+    }
+  }
+
+  return { lista, agregados, sumados };
+}
+
+// Interpreta una lista de texto libre pegada desde WhatsApp o notas (1 o varios renglones).
+// Usa exclusivamente el emparejador local en memoria (instantaneo, sin llamadas externas).
+function interpretarListaTextoRapida(textoLibre) {
+  const raw = String(textoLibre || '').trim();
+  if (!raw) return { items: [], noReconocidos: [] };
+
+  const numPalabras = {
+    un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5,
+    seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12,
+    quince: 15, veinte: 20, treinta: 30, cuarenta: 40, cincuenta: 50, cien: 100
+  };
+  const patPalabras = Object.keys(numPalabras).join('|');
+  const patUnidad = '(?:metros?|mts?|ml|m|unidades?|unds?|und|rollos?|rll|cajas?|tramos?|juegos?|pares?|tarros?|galon(?:es)?|bolsas?|paquetes?|bultos?)';
+
+  const lineasRaw = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const itemsCrudos = [];
+
+  for (const lineaOrig of lineasRaw) {
+    let limpia = lineaOrig
+      .replace(/^[\s•*⚡▪▸\-–—]+/, '')
+      .replace(/^\d+[.)]\s+(?=\d+\s|[a-zA-ZáéíóúÁÉÍÓÚñÑ])/, '')
+      .trim();
+    if (!limpia || limpia.length < 2) continue;
+
+    // Si una sola linea contiene comas o varios bloques dictados, desglosarla
+    const segmentos = (limpia.includes(',') || (limpia.split(/\s+/).length >= 8 && (limpia.match(/\b\d+\b/g) || []).length >= 2))
+      ? desglosarTextoEnItemsLocal(limpia)
+      : [limpia];
+
+    for (const segOrig of segmentos) {
+      let seg = String(segOrig || '').trim();
+      if (!seg || seg.length < 2) continue;
+
+      let cant = 1;
+      let resto = seg;
+      let unidadSeg = 'unidad';
+      if (/\brollos?\b|\brll\b/i.test(seg)) unidadSeg = 'rollo';
+      else if (/\b(?:metros?|mts?|ml)\b/i.test(seg) || /\b\d+(?:[.,]\d+)?\s*m\b/i.test(seg)) unidadSeg = 'metro';
+
+      const reInicioNum = new RegExp(`^(\\d+(?:[.,]\\d+)?)\\s*(?:${patUnidad}\\s+)?(?:de\\s+)?(.+)$`, 'i');
+      const reInicioPal = new RegExp(`^(${patPalabras})\\s+(?:${patUnidad}\\s+)?(?:de\\s+)?(.+)$`, 'i');
+      const reFinal = new RegExp(`^(.+?[^\\s:\\-–—xX*])(?:\\s*[:\\-–—xX*]\\s*|\\s+)(\\d+(?:[.,]\\d+)?)\\s*(?:${patUnidad})?$`, 'i');
+
+      const mIniNum = seg.match(reInicioNum);
+      const mIniPal = !mIniNum ? seg.match(reInicioPal) : null;
+      const mFin = (!mIniNum && !mIniPal) ? seg.match(reFinal) : null;
+
+      if (mIniNum && !/^(?:pulgadas?|pelda[ñn]os?|awg|v|voltios?|mm|cm|cuartos?|octavos?|circuitos?)\b/i.test(mIniNum[2].trim())) {
+        cant = Number(mIniNum[1].replace(',', '.')) || 1;
+        resto = mIniNum[2].trim();
+      } else if (mIniPal && !/^(?:pulgadas?|pelda[ñn]os?|cuarto|octavo)\b/i.test(mIniPal[2].trim())) {
+        cant = numPalabras[mIniPal[1].toLowerCase()] || 1;
+        resto = mIniPal[2].trim();
+      } else if (mFin && mFin[1].trim().length >= 3 && !/(?:\b(?:cable|calibre|cal|caja|tubo|de|x|cto|circuito|tablero)|#)$/i.test(mFin[1].trim())) {
+        cant = Number(mFin[2].replace(',', '.')) || 1;
+        resto = mFin[1].trim();
+      }
+
+      resto = resto.replace(/\bl[ií]nea\s+(amarilla|roja|verde|blanca|azul|negra)\b/gi, (_, col) => {
+        const mapaCol = { amarilla: 'Amarillo', roja: 'Rojo', verde: 'Verde', blanca: 'Blanco', azul: 'Azul', negra: 'Negro' };
+        return 'Cable ' + (mapaCol[col.toLowerCase()] || col);
+      });
+
+      itemsCrudos.push({
+        nombre: resto,
+        textoOriginal: seg,
+        cantidad: cant,
+        unidad: unidadSeg
+      });
+    }
+  }
+
+  const desglosados = desglosarCircuitosIA(itemsCrudos);
+  const items = [];
+  const noReconocidos = [];
+
+  for (const it of desglosados) {
+    const match = buscarMaterialInteligente(it.nombre, it.nombre);
+    if (match && match.material) {
+      items.push({
+        materialId: match.material.id,
+        cantidad: Number(it.cantidad) > 0 ? Number(it.cantidad) : 1,
+        unidad: resolverUnidadSolicitadaIA(it, match.material),
+        reqDevolucion: !!match.material.esHerramienta,
+        textoOriginal: it.textoOriginal || it.nombre
+      });
+    } else {
+      noReconocidos.push(it.textoOriginal || it.nombre);
+    }
+  }
+
+  return { items, noReconocidos };
+}
+
 // Opciones del <select> de material, agrupadas por categoria (optgroup) y
-// filtradas por el texto escrito. El material ya seleccionado se conserva
+// filtradas por busqueda flexible. El material ya seleccionado se conserva
 // visible aunque no coincida con el filtro.
 function opcionesMaterialAgrupadas(sel, filtro, sinPlaceholder) {
-  const q = normTxt(filtro);
+  const q = String(filtro || '').trim();
   const grupos = {};
   for (const m of estado.materiales) {
-    if (q) {
-      const texto = normTxt((m.nombre || '') + ' ' + (m.codigo || '') + ' ' + (m.categoria || ''));
-      if (!texto.includes(q) && m.id !== sel) continue;
-    }
+    if (q && m.id !== sel && !coincideBusquedaFlexible(m, q)) continue;
     const c = m.categoria || 'Sin clasificar';
     (grupos[c] = grupos[c] || []).push(m);
   }
@@ -5671,6 +6353,446 @@ function opcionesMaterialAgrupadas(sel, filtro, sinPlaceholder) {
   }
   if (cats.length === 0) html += '<option value="" disabled>(sin coincidencias)</option>';
   return html;
+}
+
+// Panel reutilizable de seleccion multiple rapida + pegado de listas de texto (Ordenes y Kits).
+function montarPanelDespachoRapido(hostEl, cfg) {
+  if (!hostEl) return { refrescarBadgesEnLista: () => {}, enfocarBuscador: () => {} };
+  const etiquetaDest = cfg.etiquetaDestino || 'la orden';
+  const obtenerItems = cfg.obtenerItemsActuales || (() => []);
+  const alAgregar = cfg.alAgregarItems || (() => {});
+  const canasta = new Map(); // materialId -> { cantidad, unidad }
+  let tabActiva = 'catalogo';
+  let plegado = false;
+  let catSel = '';
+  let soloDisp = false;
+  let busqueda = '';
+  let avisosPaste = [];
+
+  const categorias = categoriasExistentes();
+
+  hostEl.innerHTML = `
+    <div class="despacho-rapido-panel">
+      <div class="oq-head">
+        <div class="oq-tabs">
+          <button type="button" class="oq-tab-btn activa" data-oq-tab="catalogo">⚡ Catálogo Multi-Selección</button>
+          <button type="button" class="oq-tab-btn" data-oq-tab="pegar">📋 Pegar lista de texto (WhatsApp)</button>
+        </div>
+        <button type="button" class="btn-ghost" data-oq-plegar style="font-size:11px;padding:4px 9px">▴ Ocultar buscador</button>
+      </div>
+      <div data-oq-cuerpo>
+        <div data-oq-pane="catalogo">
+          <div class="oq-filtros-bar">
+            <input type="search" data-oq-buscar placeholder="🔎 Buscar varios materiales (ej: cable 12, pvc 1/2, caja 4x4, cinta)..." autocomplete="off" />
+            <label class="chk" style="white-space:nowrap;font-size:11.5px;cursor:pointer">
+              <input type="checkbox" data-oq-solodisp /> Solo con stock
+            </label>
+          </div>
+          <div class="oq-cat-chips" data-oq-chips>
+            <button type="button" class="oq-chip activo" data-oq-cat="">Todas (${estado.materiales.length})</button>
+            ${categorias.filter((c) => estado.materiales.some((m) => (m.categoria || 'Sin clasificar') === c)).map((c) => {
+              const cnt = estado.materiales.filter((m) => (m.categoria || 'Sin clasificar') === c).length;
+              return `<button type="button" class="oq-chip" data-oq-cat="${esc(c)}">${esc(c)} (${cnt})</button>`;
+            }).join('')}
+          </div>
+          <div class="oq-resultados" data-oq-resultados></div>
+          <div class="oq-footer-canasta" data-oq-footer>
+            <div class="oq-canasta-chips" data-oq-canasta-chips></div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <button type="button" class="btn-ghost" data-oq-limpiar-canasta hidden style="font-size:11px;padding:5px 9px;color:#fda4af;border-color:rgba(244,63,94,0.35)">Limpiar</button>
+              <button type="button" class="btn-primary" data-oq-volcar disabled style="font-size:12px;padding:6px 13px">➕ Marca materiales arriba</button>
+            </div>
+          </div>
+        </div>
+        <div data-oq-pane="pegar" hidden>
+          <p style="font-size:11.5px;color:var(--texto-dim);margin:0 0 6px;line-height:1.45">
+            Pega o escribe un material por línea (tal como te llega por WhatsApp). Se empareja al instante sin esperar IA externa:
+          </p>
+          <textarea class="oq-paste-area" data-oq-paste placeholder="Ejemplo:&#10;8 cajas pvc 4x4&#10;10 entradas 1/2 pvc&#10;25 metros cable 12 amarillo&#10;25 metros cable 12 verde&#10;2 cintas aislantes negras"></textarea>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <span style="font-size:11px;color:var(--texto-mute)">💡 Acepta cantidad al inicio o al final (ej: "cable 12 rojo x 30 m").</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${cfg.abrirEscanerIA ? `<button type="button" class="btn-ghost btn-ia-scan" data-oq-ir-ia style="font-size:11.5px;padding:6px 10px">📷 Tengo una foto</button>` : ''}
+              <button type="button" class="btn-primary" data-oq-interpretar style="font-size:12px;padding:6px 13px">⚡ Interpretar y cargar materiales</button>
+            </div>
+          </div>
+          <div data-oq-paste-aviso hidden class="oq-paste-aviso"></div>
+        </div>
+      </div>
+    </div>`;
+
+  const q = (s) => hostEl.querySelector(s);
+  const resEl = q('[data-oq-resultados]');
+  const inpBuscar = q('[data-oq-buscar]');
+  const chkSoloDisp = q('[data-oq-solodisp]');
+  const footerChipsEl = q('[data-oq-canasta-chips]');
+  const btnVolcar = q('[data-oq-volcar]');
+  const btnLimpiarCanasta = q('[data-oq-limpiar-canasta]');
+  const cuerpoEl = q('[data-oq-cuerpo]');
+  const btnPlegar = q('[data-oq-plegar]');
+  const pasteArea = q('[data-oq-paste]');
+  const pasteAviso = q('[data-oq-paste-aviso]');
+
+  const mapaEnLista = () => {
+    const map = new Map();
+    for (const it of (obtenerItems() || [])) {
+      if (!it || !it.materialId || !(Number(it.cantidad) > 0)) continue;
+      const m = estado.materiales.find((x) => x.id === it.materialId);
+      const u = it.unidad || (m ? m.unidad : 'unidad');
+      const prev = map.get(it.materialId) || [];
+      prev.push(`${fmtNum(it.cantidad)} ${u}`);
+      map.set(it.materialId, prev);
+    }
+    return map;
+  };
+
+  const actualizarFooterCanasta = () => {
+    const n = canasta.size;
+    if (n === 0) {
+      footerChipsEl.innerHTML = `<span style="font-size:11px;color:var(--texto-mute)">💡 Marca varios materiales o digita sus cantidades; puedes cambiar de búsqueda sin perderlos.</span>`;
+      btnVolcar.disabled = true;
+      btnVolcar.textContent = '➕ Marca materiales arriba';
+      btnLimpiarCanasta.hidden = true;
+    } else {
+      footerChipsEl.innerHTML = Array.from(canasta.entries()).map(([matId, info]) => {
+        const m = estado.materiales.find((x) => x.id === matId);
+        const nomCorto = m ? m.nombre : 'Material';
+        return `<span class="oq-canasta-chip" title="${esc(nomCorto)}">
+          <span><b>${fmtNum(info.cantidad)}</b> ${esc(info.unidad === 'metro' ? 'm' : (info.unidad === 'rollo' ? 'rll' : ''))} ${esc(nomCorto)}</span>
+          <button type="button" data-oq-quitar-chip="${esc(matId)}" title="Quitar de la selección">✕</button>
+        </span>`;
+      }).join('');
+      btnVolcar.disabled = false;
+      btnVolcar.textContent = `➕ Agregar ${n} material${n === 1 ? '' : 'es'} a ${etiquetaDest}`;
+      btnLimpiarCanasta.hidden = false;
+      footerChipsEl.querySelectorAll('[data-oq-quitar-chip]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const mid = b.dataset.oqQuitarChip;
+          canasta.delete(mid);
+          sincronizarFilaEstado(mid);
+          actualizarFooterCanasta();
+        });
+      });
+    }
+  };
+
+  const sincronizarFilaEstado = (matId) => {
+    const row = resEl.querySelector(`.oq-row[data-oq-mid="${CSS.escape ? CSS.escape(matId) : matId}"]`);
+    if (!row) return;
+    const entry = canasta.get(matId);
+    row.classList.toggle('seleccionado', !!entry);
+    const chk = row.querySelector('.oq-chk');
+    if (chk) chk.checked = !!entry;
+    const inp = row.querySelector('.oq-cant');
+    if (inp && document.activeElement !== inp) {
+      inp.value = entry ? entry.cantidad : '';
+    }
+    const selU = row.querySelector('.oq-uni');
+    if (selU && entry && entry.unidad) selU.value = entry.unidad;
+  };
+
+  const volcarCanasta = () => {
+    if (canasta.size === 0) return;
+    const lote = Array.from(canasta.entries()).map(([materialId, info]) => {
+      const m = estado.materiales.find((x) => x.id === materialId);
+      return {
+        materialId,
+        cantidad: Number(info.cantidad) || 1,
+        unidad: info.unidad || (m ? m.unidad : 'unidad'),
+        reqDevolucion: !!(m && m.esHerramienta)
+      };
+    });
+    canasta.clear();
+    alAgregar(lote);
+    actualizarFooterCanasta();
+    renderResultados();
+    if (inpBuscar) {
+      inpBuscar.focus();
+      inpBuscar.select();
+    }
+  };
+
+  const refrescarBadgesEnLista = () => {
+    const enLista = mapaEnLista();
+    resEl.querySelectorAll('.oq-row').forEach((row) => {
+      const mid = row.dataset.oqMid;
+      const badgeWrap = row.querySelector('[data-oq-badge-wrap]');
+      if (!badgeWrap) return;
+      const arr = enLista.get(mid);
+      badgeWrap.innerHTML = arr && arr.length
+        ? `<span class="oq-badge-enlista">✓ En lista (${esc(arr.join(' + '))})</span>`
+        : '';
+    });
+  };
+
+  const renderResultados = () => {
+    const enLista = mapaEnLista();
+    const filtrados = estado.materiales.filter((m) => {
+      if (catSel && (m.categoria || 'Sin clasificar') !== catSel) return false;
+      if (soloDisp && (Number(m.cantidad) || 0) <= 0) return false;
+      if (busqueda && !coincideBusquedaFlexible(m, busqueda)) return false;
+      return true;
+    }).sort((a, b) => {
+      const sa = canasta.has(a.id) ? 0 : 1;
+      const sb = canasta.has(b.id) ? 0 : 1;
+      if (sa !== sb) return sa - sb;
+      return String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es');
+    });
+
+    const LIMITE_VISIBLE = 60;
+    const visibles = filtrados.slice(0, LIMITE_VISIBLE);
+
+    if (visibles.length === 0) {
+      resEl.innerHTML = `<div style="padding:14px;text-align:center;color:var(--texto-mute);font-size:12px">Sin materiales que coincidan con "${esc(busqueda)}".</div>`;
+      return;
+    }
+
+    resEl.innerHTML = visibles.map((m) => {
+      const entry = canasta.get(m.id);
+      const esDual = soportaConversionRolloMetro(m);
+      const mpr = esDual ? obtenerMetrosPorRollo(m) : 0;
+      const uniActual = entry ? entry.unidad : (m.unidad || 'unidad');
+      const arrLista = enLista.get(m.id);
+      const stockBajo = (Number(m.cantidad) || 0) <= 0;
+      return `
+        <div class="oq-row ${entry ? 'seleccionado' : ''}" data-oq-mid="${esc(m.id)}">
+          <input type="checkbox" class="oq-chk" ${entry ? 'checked' : ''} title="Marcar para agregar" />
+          <div class="oq-row-info" data-oq-toggle-row>
+            <div class="oq-row-nom">${esc(m.nombre || '')}</div>
+            <div class="oq-row-meta">
+              ${m.codigo ? `<span>#${esc(m.codigo)}</span>` : ''}
+              <span style="color:${stockBajo ? '#fda4af' : '#7dd3fc'};font-weight:600">Disp: ${esc(formatearStockCompacto(m))}</span>
+              <span>${esc(m.categoria || 'Sin clasificar')}</span>
+              <span data-oq-badge-wrap>${arrLista && arrLista.length ? `<span class="oq-badge-enlista">✓ En lista (${esc(arrLista.join(' + '))})</span>` : ''}</span>
+            </div>
+          </div>
+          <div class="oq-row-ctrl">
+            ${esDual ? `
+              <select class="oq-uni" title="Unidad de despacho">
+                <option value="rollo" ${uniActual === 'rollo' ? 'selected' : ''}>📦 rollo (${fmtNum(mpr)}m)</option>
+                <option value="metro" ${uniActual === 'metro' ? 'selected' : ''}>📏 metro</option>
+              </select>` : ''}
+            <div class="cant-stepper">
+              <button type="button" data-oq-dec title="Restar 1">−</button>
+              <input type="number" class="oq-cant" step="any" min="0" placeholder="Cant." value="${entry ? entry.cantidad : ''}" />
+              <button type="button" data-oq-inc title="Sumar 1">＋</button>
+            </div>
+            <button type="button" class="oq-btn-uno" data-oq-add-uno title="Agregar este material de una vez a ${esc(etiquetaDest)}">＋</button>
+          </div>
+        </div>`;
+    }).join('') + (filtrados.length > LIMITE_VISIBLE
+      ? `<div style="text-align:center;font-size:11px;color:var(--texto-mute);padding:4px">Mostrando ${LIMITE_VISIBLE} de ${filtrados.length} materiales. Escribe una palabra o elige una categoría para filtrar más.</div>`
+      : '');
+
+    const rows = Array.from(resEl.querySelectorAll('.oq-row'));
+    rows.forEach((row, idx) => {
+      const mid = row.dataset.oqMid;
+      const mat = estado.materiales.find((x) => x.id === mid);
+      const chk = row.querySelector('.oq-chk');
+      const inp = row.querySelector('.oq-cant');
+      const selU = row.querySelector('.oq-uni');
+      const btnDec = row.querySelector('[data-oq-dec]');
+      const btnInc = row.querySelector('[data-oq-inc]');
+      const btnUno = row.querySelector('[data-oq-add-uno]');
+      const infoDiv = row.querySelector('[data-oq-toggle-row]');
+
+      const leerUnidad = () => (selU ? selU.value : ((mat && mat.unidad) || 'unidad'));
+
+      const setEnCanasta = (cantVal) => {
+        const n = Number(cantVal);
+        if (n > 0) {
+          canasta.set(mid, { cantidad: roundPrec(n, 4), unidad: leerUnidad() });
+          row.classList.add('seleccionado');
+          chk.checked = true;
+        } else {
+          canasta.delete(mid);
+          row.classList.remove('seleccionado');
+          chk.checked = false;
+        }
+        actualizarFooterCanasta();
+      };
+
+      chk.addEventListener('change', () => {
+        if (chk.checked) {
+          const v = Number(inp.value) > 0 ? Number(inp.value) : 1;
+          inp.value = v;
+          setEnCanasta(v);
+          inp.focus();
+          inp.select();
+        } else {
+          inp.value = '';
+          setEnCanasta(0);
+        }
+      });
+
+      infoDiv.addEventListener('click', () => {
+        chk.checked = !chk.checked;
+        chk.dispatchEvent(new Event('change'));
+      });
+
+      inp.addEventListener('input', () => {
+        setEnCanasta(inp.value);
+      });
+
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          const sigIdx = e.key === 'ArrowDown' ? idx + 1 : idx - 1;
+          if (rows[sigIdx]) {
+            const sigInp = rows[sigIdx].querySelector('.oq-cant');
+            if (sigInp) { sigInp.focus(); sigInp.select(); }
+          }
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (canasta.size === 0) {
+            const v = Number(inp.value) > 0 ? Number(inp.value) : 1;
+            setEnCanasta(v);
+          }
+          volcarCanasta();
+        }
+      });
+
+      if (selU) {
+        selU.addEventListener('change', () => {
+          if (canasta.has(mid)) {
+            canasta.get(mid).unidad = selU.value;
+            actualizarFooterCanasta();
+          }
+        });
+      }
+
+      btnDec.addEventListener('click', () => {
+        const cur = Number(inp.value) || 0;
+        const nuevo = Math.max(0, roundPrec(cur - 1, 4));
+        inp.value = nuevo > 0 ? nuevo : '';
+        setEnCanasta(nuevo);
+      });
+
+      btnInc.addEventListener('click', () => {
+        const cur = Number(inp.value) || 0;
+        const nuevo = roundPrec(cur + 1, 4);
+        inp.value = nuevo;
+        setEnCanasta(nuevo);
+      });
+
+      btnUno.addEventListener('click', () => {
+        const v = Number(inp.value) > 0 ? Number(inp.value) : 1;
+        const uni = leerUnidad();
+        canasta.delete(mid);
+        inp.value = '';
+        row.classList.remove('seleccionado');
+        chk.checked = false;
+        alAgregar([{
+          materialId: mid,
+          cantidad: roundPrec(v, 4),
+          unidad: uni,
+          reqDevolucion: !!(mat && mat.esHerramienta)
+        }]);
+        actualizarFooterCanasta();
+        refrescarBadgesEnLista();
+      });
+    });
+  };
+
+  // Tabs
+  hostEl.querySelectorAll('[data-oq-tab]').forEach((b) => {
+    b.addEventListener('click', () => {
+      tabActiva = b.dataset.oqTab;
+      hostEl.querySelectorAll('[data-oq-tab]').forEach((x) => x.classList.toggle('activa', x === b));
+      hostEl.querySelectorAll('[data-oq-pane]').forEach((p) => { p.hidden = p.dataset.oqPane !== tabActiva; });
+      if (plegado) {
+        plegado = false;
+        cuerpoEl.hidden = false;
+        btnPlegar.textContent = '▴ Ocultar buscador';
+      }
+      if (tabActiva === 'catalogo' && inpBuscar) inpBuscar.focus();
+      if (tabActiva === 'pegar' && pasteArea) pasteArea.focus();
+    });
+  });
+
+  // Plegar / desplegar
+  btnPlegar.addEventListener('click', () => {
+    plegado = !plegado;
+    cuerpoEl.hidden = plegado;
+    btnPlegar.textContent = plegado ? '▾ Mostrar buscador rápido' : '▴ Ocultar buscador';
+  });
+
+  // Buscar + Enter / Ctrl+Enter
+  inpBuscar.addEventListener('input', () => {
+    busqueda = inpBuscar.value;
+    renderResultados();
+  });
+  inpBuscar.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.ctrlKey) {
+      e.preventDefault();
+      volcarCanasta();
+    } else if (e.key === 'ArrowDown') {
+      const primera = resEl.querySelector('.oq-cant');
+      if (primera) { e.preventDefault(); primera.focus(); primera.select(); }
+    }
+  });
+  hostEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.ctrlKey) {
+      e.preventDefault();
+      if (tabActiva === 'catalogo') volcarCanasta();
+      else q('[data-oq-interpretar]')?.click();
+    }
+  });
+
+  chkSoloDisp.addEventListener('change', () => {
+    soloDisp = chkSoloDisp.checked;
+    renderResultados();
+  });
+
+  hostEl.querySelectorAll('[data-oq-cat]').forEach((ch) => {
+    ch.addEventListener('click', () => {
+      catSel = ch.dataset.oqCat;
+      hostEl.querySelectorAll('[data-oq-cat]').forEach((x) => x.classList.toggle('activo', x === ch));
+      renderResultados();
+    });
+  });
+
+  btnVolcar.addEventListener('click', volcarCanasta);
+  btnLimpiarCanasta.addEventListener('click', () => {
+    canasta.clear();
+    actualizarFooterCanasta();
+    renderResultados();
+  });
+
+  // Interpretar lista pegada de texto
+  q('[data-oq-interpretar]').addEventListener('click', () => {
+    const txt = (pasteArea.value || '').trim();
+    if (!txt) { toast('Pega o escribe al menos una línea de materiales', 'error'); pasteArea.focus(); return; }
+    const res = interpretarListaTextoRapida(txt);
+    avisosPaste = res.noReconocidos || [];
+    if (res.items.length > 0) {
+      alAgregar(res.items);
+    }
+    if (avisosPaste.length > 0) {
+      pasteArea.value = avisosPaste.join('\n');
+      pasteAviso.hidden = false;
+      pasteAviso.innerHTML = `⚠️ <b>${avisosPaste.length} línea(s) no coincidieron exactamente</b> y se dejaron arriba para que las revises o las busques en <b>⚡ Catálogo Multi-Selección</b>.`;
+    } else {
+      pasteArea.value = '';
+      pasteAviso.hidden = true;
+      pasteAviso.innerHTML = '';
+    }
+    if (res.items.length === 0 && avisosPaste.length > 0) {
+      toast('No se encontró coincidencia automática. Revisa el texto o búscalos en el catálogo.', 'error');
+    }
+  });
+
+  if (cfg.abrirEscanerIA && q('[data-oq-ir-ia]')) {
+    q('[data-oq-ir-ia]').addEventListener('click', cfg.abrirEscanerIA);
+  }
+
+  actualizarFooterCanasta();
+  renderResultados();
+
+  return {
+    refrescarBadgesEnLista,
+    enfocarBuscador: () => { if (!plegado && tabActiva === 'catalogo' && inpBuscar) inpBuscar.focus(); }
+  };
 }
 
 function modalOrden(tipoInicial, precarga) {
@@ -5706,10 +6828,10 @@ function modalOrden(tipoInicial, precarga) {
       const m = it.materialId ? estado.materiales.find((x) => x.id === it.materialId) : null;
       const reqDev = it.reqDevolucion !== undefined ? !!it.reqDevolucion : !!(m && m.esHerramienta);
       const uni = it.unidad || (m ? m.unidad : '');
-      return { _id: Date.now() + i, materialId: it.materialId || '', cantidad: it.cantidad || '', unidad: uni, reqDevolucion: reqDev, _filtro: '' };
+      return { _id: Date.now() + i, materialId: it.materialId || '', cantidad: it.cantidad || '', unidad: uni, reqDevolucion: reqDev, _filtro: '', _editandoMat: !it.materialId };
     });
   } else {
-    estado.itemsOrden = [{ _id: Date.now(), materialId: '', cantidad: '', unidad: '', reqDevolucion: false, _filtro: '' }];
+    estado.itemsOrden = [];
   }
   const misItemsOrden = estado.itemsOrden;
 
@@ -5748,20 +6870,24 @@ function modalOrden(tipoInicial, precarga) {
       <select id="o-kit"><option value="">— Elegir un kit —</option>${estado.kits.map((k) => `<option value="${k.id}">${esc(k.nombre)} (${(k.items || []).length})</option>`).join('')}</select>
       <button type="button" class="btn-ghost" id="o-cargar-kit">📦 Cargar kit</button>
     </div>` : ''}
+    <div id="o-panel-rapido"></div>
     <div class="orden-items" id="orden-items"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn-ghost orden-add" id="o-add" style="flex:1;min-width:160px">＋ Agregar material</button>
+      <button class="btn-ghost orden-add" id="o-add" style="flex:1;min-width:150px">＋ Renglón manual</button>
       <button type="button" class="btn-ghost orden-add btn-ia-scan" id="o-scan-ia" style="flex:1;min-width:200px" title="Toma o sube una foto de la lista (incluso escrita a mano) y la IA llena los renglones">📷 Escanear lista (foto / letra a mano)</button>
     </div>
     <div style="font-size:11px;color:var(--texto-dim);margin-top:4px;text-align:right">💡 También puedes <b>pegar (Ctrl+V)</b> o <b>arrastrar</b> una foto de la lista sobre esta ventana.</div>
-    <div class="orden-total" id="o-total"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px">
+      <div class="orden-total" id="o-total" style="margin-top:0"></div>
+      <button type="button" class="btn-ghost" id="o-vaciar-lista" hidden style="font-size:11px;padding:4px 9px;color:#fda4af;border-color:rgba(244,63,94,0.35)">🗑 Vaciar materiales</button>
+    </div>
     <div class="modal-acciones" style="flex-wrap:wrap">
       <button type="button" class="btn-ghost" id="o-otra-paralela" title="Estacionar esta orden en la barra inferior y abrir otra orden nueva simultáneamente" style="margin-right:auto;color:#00c8ff;border-color:rgba(0,200,255,0.3)">🗂 ＋ Otra orden paralela</button>
       ${(precarga && precarga.desdeEscanerIA) || tieneEscanerPrevio ? `<button type="button" class="btn-ghost" id="o-regresar-ia" title="Volver al Lector IA con la misma lista precargada sin volver a leer" style="border-color:rgba(0,200,255,0.45);color:#7dd3fc">⬅️ Regresar al Lector IA</button>` : ''}
       <button class="btn-ghost" id="o-minimizar" title="Minimizar en la barra inferior">▬ Minimizar</button>
       <button class="btn-ghost" id="o-cancelar">Cancelar</button>
       <button class="btn-primary" id="o-guardar">Generar e imprimir</button>
-    </div>`, '640px');
+    </div>`, '840px');
 
   const vActual = ventanas.activa;
   if (vActual) {
@@ -5860,10 +6986,19 @@ function modalOrden(tipoInicial, precarga) {
     return `📏 1 rollo = ${fmtNum(mpr)} m · Disp: ${formatearStockCompacto(m)} (puedes elegir rollos o metros →)`;
   };
 
+  let panelRapidoOrd = null;
+
   const render = () => {
     const cont = $('#orden-items');
     const mostrarChkDev = (tipo === 'salida');
-    cont.innerHTML = estado.itemsOrden.map((it) => {
+    if (estado.itemsOrden.length === 0) {
+      cont.innerHTML = `<div style="padding:12px;border:1px dashed rgba(255,255,255,0.14);border-radius:9px;text-align:center;color:var(--texto-mute);font-size:12px">Aún no hay materiales en esta orden. Usa el <b>Catálogo Multi-Selección</b> o <b>Pegar lista de texto</b> arriba para agregar varios de una vez.</div>`;
+      actualizarTotal();
+      if (panelRapidoOrd) panelRapidoOrd.refrescarBadgesEnLista();
+      return;
+    }
+
+    cont.innerHTML = estado.itemsOrden.map((it, idx) => {
       const matRow = it.materialId ? estado.materiales.find((x) => x.id === it.materialId) : null;
       const esDual = !!(matRow && soportaConversionRolloMetro(matRow));
       const mprRow = esDual ? obtenerMetrosPorRollo(matRow) : 0;
@@ -5871,10 +7006,45 @@ function modalOrden(tipoInicial, precarga) {
         ? ((it.unidad === 'metro' || it.unidad === 'rollo') ? it.unidad : matRow.unidad)
         : (matRow ? matRow.unidad : '');
       const hintTxt = textoHintRolloItem(it);
+      const usarCompacto = !!(matRow && !it._editandoMat);
+
+      if (usarCompacto) {
+        return `
+        <div class="orden-item-compacto${mostrarChkDev ? '' : ' sin-reqdev'}" data-row="${it._id}">
+          <div class="ord-item-idx">#${idx + 1}</div>
+          <div class="ord-item-info">
+            <div class="ord-item-nom-wrap">
+              <span class="ord-item-nom">${esc(matRow.nombre)}</span>
+              <span class="ord-item-stock">(Disp: ${esc(formatearStockCompacto(matRow))})</span>
+              <button type="button" class="ord-item-edit-btn" data-cambiar-mat="${it._id}" title="Cambiar este material por otro">✎</button>
+            </div>
+            <div class="mat-rollo-hint" style="${hintTxt ? '' : 'display:none'}">${esc(hintTxt)}</div>
+          </div>
+          <div class="orden-cant-box">
+            <div class="cant-stepper">
+              <button type="button" data-step-dec="${it._id}" title="Restar 1">−</button>
+              <input type="number" step="any" min="0" placeholder="Cant." data-campo="cantidad" value="${it.cantidad}" />
+              <button type="button" data-step-inc="${it._id}" title="Sumar 1">＋</button>
+            </div>
+            ${esDual ? `
+              <select data-campo="unidad" title="Elegir si despachas o ingresas por rollos o por metros">
+                <option value="rollo" ${uSel === 'rollo' ? 'selected' : ''}>📦 rollos (${fmtNum(mprRow)}m)</option>
+                <option value="metro" ${uSel === 'metro' ? 'selected' : ''}>📏 metros</option>
+              </select>` : `<span class="ord-item-uni-tag">${esc(matRow.unidad || 'und')}</span>`}
+          </div>
+          ${mostrarChkDev ? `
+          <label class="chk-req-dev ${it.reqDevolucion ? 'activo' : ''}" title="Marcar si este material o herramienta requiere devolución al almacén">
+            <input type="checkbox" data-campo="reqDevolucion" ${it.reqDevolucion ? 'checked' : ''} />
+            <span>Req. dev.</span>
+          </label>` : ''}
+          <button type="button" class="btn-icon peligro" data-quitar="${it._id}" title="Quitar">✕</button>
+        </div>`;
+      }
+
       return `
       <div class="orden-item-row${mostrarChkDev ? ' con-req-dev' : ''}" data-row="${it._id}">
         <div class="mat-picker">
-          <input type="text" class="mat-filtro" placeholder="🔎 Escribe para filtrar (nombre, codigo o categoria)" data-campo="filtro" value="${esc(it._filtro || '')}" />
+          <input type="text" class="mat-filtro" placeholder="🔎 Escribe para filtrar (ej: cable 12, pvc 1/2)" data-campo="filtro" value="${esc(it._filtro || '')}" />
           <select data-campo="materialId">${opcionesMaterialAgrupadas(it.materialId, it._filtro)}</select>
           <div class="mat-rollo-hint" style="${hintTxt ? '' : 'display:none'}">${esc(hintTxt)}</div>
         </div>
@@ -5892,12 +7062,15 @@ function modalOrden(tipoInicial, precarga) {
           <input type="checkbox" data-campo="reqDevolucion" ${it.reqDevolucion ? 'checked' : ''} />
           <span>Req. dev.</span>
         </label>` : ''}
-        <button class="btn-icon peligro" data-quitar="${it._id}" title="Quitar">✕</button>
+        <button type="button" class="btn-icon peligro" data-quitar="${it._id}" title="Quitar">✕</button>
       </div>`;
     }).join('');
-    cont.querySelectorAll('.orden-item-row').forEach((row) => {
+
+    const filasDom = Array.from(cont.querySelectorAll('[data-row]'));
+    filasDom.forEach((row, rIdx) => {
       const id = Number(row.dataset.row);
       const item = estado.itemsOrden.find((x) => x._id === id);
+      if (!item) return;
       const selEl = row.querySelector('select[data-campo="materialId"]');
       const filtroEl = row.querySelector('.mat-filtro');
       const cantEl = row.querySelector('input[data-campo="cantidad"]');
@@ -5905,6 +7078,9 @@ function modalOrden(tipoInicial, precarga) {
       const hintEl = row.querySelector('.mat-rollo-hint');
       const chkDevEl = row.querySelector('input[data-campo="reqDevolucion"]');
       const lblDevEl = row.querySelector('.chk-req-dev');
+      const btnEditMat = row.querySelector('[data-cambiar-mat]');
+      const btnStepDec = row.querySelector('[data-step-dec]');
+      const btnStepInc = row.querySelector('[data-step-inc]');
 
       const refrescarHintFila = () => {
         if (!hintEl) return;
@@ -5913,51 +7089,92 @@ function modalOrden(tipoInicial, precarga) {
         hintEl.style.display = txt ? '' : 'none';
       };
 
-      // Filtrar en vivo: solo se reconstruyen las opciones del select, sin
-      // volver a dibujar toda la fila, para no perder el foco del teclado.
-      filtroEl.addEventListener('input', () => {
-        item._filtro = filtroEl.value;
-        selEl.innerHTML = opcionesMaterialAgrupadas(item.materialId, item._filtro);
-      });
-      selEl.addEventListener('change', () => {
-        item.materialId = selEl.value;
-        const matSel = estado.materiales.find((x) => x.id === item.materialId);
-        if (matSel) {
-          if (!soportaConversionRolloMetro(matSel) || (item.unidad !== 'metro' && item.unidad !== 'rollo')) {
-            item.unidad = matSel.unidad || 'unidad';
-          }
-          if (uniEl) {
-            if (soportaConversionRolloMetro(matSel)) {
-              const mpr = obtenerMetrosPorRollo(matSel);
-              uniEl.style.display = '';
-              uniEl.innerHTML = `
-                <option value="rollo" ${item.unidad === 'rollo' ? 'selected' : ''}>📦 rollos (${fmtNum(mpr)}m)</option>
-                <option value="metro" ${item.unidad === 'metro' ? 'selected' : ''}>📏 metros</option>`;
-            } else {
-              uniEl.style.display = 'none';
-              uniEl.innerHTML = '';
+      if (btnEditMat) {
+        btnEditMat.addEventListener('click', () => {
+          item._editandoMat = true;
+          render();
+        });
+      }
+
+      if (filtroEl && selEl) {
+        filtroEl.addEventListener('input', () => {
+          item._filtro = filtroEl.value;
+          selEl.innerHTML = opcionesMaterialAgrupadas(item.materialId, item._filtro);
+        });
+      }
+      if (selEl) {
+        selEl.addEventListener('change', () => {
+          item.materialId = selEl.value;
+          const matSel = estado.materiales.find((x) => x.id === item.materialId);
+          if (matSel) {
+            if (!soportaConversionRolloMetro(matSel) || (item.unidad !== 'metro' && item.unidad !== 'rollo')) {
+              item.unidad = matSel.unidad || 'unidad';
             }
+            if (!(Number(item.cantidad) > 0)) item.cantidad = 1;
+            if (matSel.esHerramienta) item.reqDevolucion = true;
+            item._editandoMat = false;
+            item._filtro = '';
+            render();
+            persistir();
+            const filaNueva = cont.querySelector(`[data-row="${item._id}"] input[data-campo="cantidad"]`);
+            if (filaNueva) { filaNueva.focus(); filaNueva.select(); }
+          } else {
+            item.unidad = '';
+            refrescarHintFila();
+            actualizarTotal();
+            persistir();
           }
-        } else if (uniEl) {
-          item.unidad = '';
-          uniEl.style.display = 'none';
-          uniEl.innerHTML = '';
-        }
-        if (matSel && matSel.esHerramienta) {
-          item.reqDevolucion = true;
-          if (chkDevEl) chkDevEl.checked = true;
-          if (lblDevEl) lblDevEl.classList.add('activo');
-        }
-        refrescarHintFila();
-        actualizarTotal();
-        persistir();
-      });
-      cantEl.addEventListener('input', () => { item.cantidad = cantEl.value; refrescarHintFila(); actualizarTotal(); persistir(); });
+        });
+      }
+      if (cantEl) {
+        cantEl.addEventListener('input', () => {
+          item.cantidad = cantEl.value;
+          refrescarHintFila();
+          actualizarTotal();
+          if (panelRapidoOrd) panelRapidoOrd.refrescarBadgesEnLista();
+          persistir();
+        });
+        cantEl.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowDown' || e.key === 'Enter') {
+            e.preventDefault();
+            const nextInp = filasDom[rIdx + 1] && filasDom[rIdx + 1].querySelector('input[data-campo="cantidad"]');
+            if (nextInp) { nextInp.focus(); nextInp.select(); }
+            else if (panelRapidoOrd) panelRapidoOrd.enfocarBuscador();
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            const prevInp = filasDom[rIdx - 1] && filasDom[rIdx - 1].querySelector('input[data-campo="cantidad"]');
+            if (prevInp) { prevInp.focus(); prevInp.select(); }
+          }
+        });
+      }
+      if (btnStepDec && cantEl) {
+        btnStepDec.addEventListener('click', () => {
+          const nuevo = Math.max(0, roundPrec((Number(item.cantidad) || 0) - 1, 4));
+          item.cantidad = nuevo > 0 ? nuevo : '';
+          cantEl.value = item.cantidad;
+          refrescarHintFila();
+          actualizarTotal();
+          if (panelRapidoOrd) panelRapidoOrd.refrescarBadgesEnLista();
+          persistir();
+        });
+      }
+      if (btnStepInc && cantEl) {
+        btnStepInc.addEventListener('click', () => {
+          const nuevo = roundPrec((Number(item.cantidad) || 0) + 1, 4);
+          item.cantidad = nuevo;
+          cantEl.value = nuevo;
+          refrescarHintFila();
+          actualizarTotal();
+          if (panelRapidoOrd) panelRapidoOrd.refrescarBadgesEnLista();
+          persistir();
+        });
+      }
       if (uniEl) {
         uniEl.addEventListener('change', () => {
           item.unidad = uniEl.value;
           refrescarHintFila();
           actualizarTotal();
+          if (panelRapidoOrd) panelRapidoOrd.refrescarBadgesEnLista();
           persistir();
         });
       }
@@ -5971,11 +7188,12 @@ function modalOrden(tipoInicial, precarga) {
       }
       row.querySelector('[data-quitar]').addEventListener('click', () => {
         estado.itemsOrden = estado.itemsOrden.filter((x) => x._id !== id);
-        if (estado.itemsOrden.length === 0) estado.itemsOrden.push({ _id: Date.now(), materialId: '', cantidad: '', unidad: '', reqDevolucion: false, _filtro: '' });
-        render(); persistir();
+        render();
+        persistir();
       });
     });
     actualizarTotal();
+    if (panelRapidoOrd) panelRapidoOrd.refrescarBadgesEnLista();
   };
   const actualizarTotal = () => {
     const validos = estado.itemsOrden.filter((it) => it.materialId && Number(it.cantidad) > 0);
@@ -5983,8 +7201,48 @@ function modalOrden(tipoInicial, precarga) {
     const nDev = validos.filter((it) => it.reqDevolucion).length;
     const txtDev = (tipo === 'salida' && nDev > 0) ? ` · 🔧 ${nDev} requiere(n) devolución` : '';
     $('#o-total').textContent = n > 0 ? `${n} material(es) en la orden${txtDev}.` : 'Agrega al menos un material con cantidad.';
+    const btnVaciar = $('#o-vaciar-lista');
+    if (btnVaciar) btnVaciar.hidden = estado.itemsOrden.length < 2;
   };
+
+  const agregarItemsAOrden = (lote, msgPersonalizado) => {
+    const res = fusionarItemsEnLista(estado.itemsOrden, lote);
+    estado.itemsOrden = res.lista;
+    render();
+    persistir();
+    if (msgPersonalizado) {
+      toast(msgPersonalizado, 'ok');
+    } else if (res.agregados > 0 || res.sumados > 0) {
+      const partes = [];
+      if (res.agregados > 0) partes.push(`${res.agregados} agregado${res.agregados === 1 ? '' : 's'}`);
+      if (res.sumados > 0) partes.push(`${res.sumados} sumado${res.sumados === 1 ? '' : 's'}`);
+      toast(`✅ Lista actualizada: ${partes.join(' · ')}`, 'ok');
+    }
+  };
+
+  if ($('#o-vaciar-lista')) {
+    $('#o-vaciar-lista').addEventListener('click', () => {
+      if (!confirm('¿Quitar todos los materiales cargados en esta orden?')) return;
+      estado.itemsOrden = [];
+      render();
+      persistir();
+    });
+  }
+
+  panelRapidoOrd = montarPanelDespachoRapido($('#o-panel-rapido'), {
+    etiquetaDestino: 'la orden',
+    obtenerItemsActuales: () => estado.itemsOrden,
+    alAgregarItems: (lote) => agregarItemsAOrden(lote),
+    abrirEscanerIA: () => modalEscanearListaIA({
+      enOrdenActiva: true,
+      tipoOrden: tipo,
+      alConfirmarEnOrden: aplicarDatosIAEnOrden
+    })
+  });
   render();
+  if (!base && panelRapidoOrd) {
+    setTimeout(() => panelRapidoOrd.enfocarBuscador(), 80);
+  }
 
   const cambiarTipoOrdenInterno = (nuevoTipo) => {
     if (!TIPOS[nuevoTipo] || nuevoTipo === tipo) return;
@@ -6019,7 +7277,7 @@ function modalOrden(tipoInicial, precarga) {
   // Al cambiar el frente, refrescar los avisos de destinos reservados (Tableros y Protecciones).
   if ($('#o-frente')) {
     $('#o-frente').addEventListener('change', () => {
-      $$('#orden-items .orden-item-row').forEach((row) => {
+      $$('#orden-items [data-row]').forEach((row) => {
         const item = estado.itemsOrden.find((x) => x._id === Number(row.dataset.row));
         const hintEl = row.querySelector('.mat-rollo-hint');
         if (!item || !hintEl) return;
@@ -6033,7 +7291,7 @@ function modalOrden(tipoInicial, precarga) {
   // "Empezar de nuevo": descarta el borrador y reabre limpio.
   if ($('#o-nuevo')) $('#o-nuevo').addEventListener('click', () => { limpiarBorradorClave(clavePropia); cerrarVentana(vActual); modalOrden(tipo); });
 
-  // Cargar un kit: agrega sus materiales a la orden (sin borrar lo ya puesto).
+  // Cargar un kit: agrega sus materiales a la orden (sumando cantidades si ya existen).
   if ($('#o-cargar-kit')) $('#o-cargar-kit').addEventListener('click', () => {
     const kit = estado.kits.find((k) => k.id === $('#o-kit').value);
     if (!kit) { toast('Elige un kit de la lista', 'error'); return; }
@@ -6041,14 +7299,10 @@ function modalOrden(tipoInicial, precarga) {
       .filter((it) => estado.materiales.some((m) => m.id === it.materialId))
       .map((it) => {
         const m = estado.materiales.find((x) => x.id === it.materialId);
-        return { _id: Date.now() + Math.random(), materialId: it.materialId, cantidad: it.cantidad, unidad: it.unidad || (m ? m.unidad : ''), reqDevolucion: !!(it.reqDevolucion || (m && m.esHerramienta)), _filtro: '' };
+        return { materialId: it.materialId, cantidad: it.cantidad, unidad: it.unidad || (m ? m.unidad : ''), reqDevolucion: !!(it.reqDevolucion || (m && m.esHerramienta)) };
       });
     if (nuevos.length === 0) { toast('Los materiales de este kit ya no existen en el inventario', 'error'); return; }
-    estado.itemsOrden = estado.itemsOrden.filter((it) => it.materialId || (it.cantidad !== '' && it.cantidad != null));
-    estado.itemsOrden = estado.itemsOrden.concat(nuevos);
-    if (estado.itemsOrden.length === 0) estado.itemsOrden.push({ _id: Date.now(), materialId: '', cantidad: '', unidad: '', reqDevolucion: false, _filtro: '' });
-    render(); persistir();
-    toast('Kit "' + kit.nombre + '" cargado', 'ok');
+    agregarItemsAOrden(nuevos, 'Kit "' + kit.nombre + '" cargado');
   });
 
   const aplicarDatosIAEnOrden = (datosIA) => {
@@ -6076,11 +7330,8 @@ function modalOrden(tipoInicial, precarga) {
         };
       });
     if (nuevos.length > 0) {
-      estado.itemsOrden = (estado.itemsOrden || []).filter((it) => it.materialId || (it.cantidad !== '' && it.cantidad != null));
-      estado.itemsOrden = estado.itemsOrden.concat(nuevos);
-    }
-    if (!estado.itemsOrden || estado.itemsOrden.length === 0) {
-      estado.itemsOrden = [{ _id: Date.now(), materialId: '', cantidad: '', reqDevolucion: false, _filtro: '' }];
+      const resFus = fusionarItemsEnLista(estado.itemsOrden, nuevos);
+      estado.itemsOrden = resFus.lista;
     }
     if (datosIA.frente && $('#o-frente') && !$('#o-frente').value) {
       $('#o-frente').value = datosIA.frente;
@@ -6117,6 +7368,12 @@ function modalOrden(tipoInicial, precarga) {
 
   if (vActual) {
     vActual.aplicarDatosIA = aplicarDatosIAEnOrden;
+    vActual.agregarItemsExternos = (lote) => {
+      if (vActual && ventanas.activa !== vActual) {
+        restaurarVentana(vActual);
+      }
+      agregarItemsAOrden(lote);
+    };
   }
 
   const regresarAlLectorIA = () => {
@@ -6197,7 +7454,13 @@ function modalOrden(tipoInicial, precarga) {
   if ($('#o-regresar-ia')) $('#o-regresar-ia').addEventListener('click', regresarAlLectorIA);
   if ($('#o-regresar-ia-top')) $('#o-regresar-ia-top').addEventListener('click', regresarAlLectorIA);
 
-  $('#o-add').addEventListener('click', () => { estado.itemsOrden.push({ _id: Date.now() + Math.random(), materialId: '', cantidad: '', unidad: '', reqDevolucion: false, _filtro: '' }); render(); persistir(); });
+  $('#o-add').addEventListener('click', () => {
+    estado.itemsOrden.push({ _id: Date.now() + Math.random(), materialId: '', cantidad: '', unidad: '', reqDevolucion: false, _filtro: '', _editandoMat: true });
+    render();
+    persistir();
+    const ultFiltro = Array.from($$('#orden-items .mat-filtro')).pop();
+    if (ultFiltro) ultFiltro.focus();
+  });
   if ($('#o-scan-ia')) {
     $('#o-scan-ia').addEventListener('click', () => {
       modalEscanearListaIA({
@@ -6640,21 +7903,22 @@ function modalKit(id, prefill) {
   const kit = id ? estado.kits.find((k) => k.id === id) : null;
   const base = kit || prefill || null;
   estado.itemsKit = (base && base.items && base.items.length)
-    ? base.items.map((it, i) => ({ _id: Date.now() + i, materialId: it.materialId || '', cantidad: it.cantidad || '', _filtro: '' }))
-    : [{ _id: Date.now(), materialId: '', cantidad: '', _filtro: '' }];
+    ? base.items.map((it, i) => ({ _id: Date.now() + i, materialId: it.materialId || '', cantidad: it.cantidad || '', unidad: it.unidad || '', _filtro: '', _editandoMat: !it.materialId }))
+    : [];
 
   const tituloBase = kit ? 'Editar kit' : (prefill ? 'Duplicar kit' : 'Nuevo kit');
   abrirModal(tituloBase, `
     <div class="campo full" style="margin-bottom:12px"><label>Nombre del kit *</label>
       <input id="k-nombre" value="${esc(base ? base.nombre : '')}" placeholder="Ej: Kit herramientas basico" /></div>
     <label style="display:block;font-size:12px;color:var(--texto-dim);margin:6px 0 6px;font-weight:600">Materiales / Herramientas del kit</label>
+    <div id="k-panel-rapido"></div>
     <div class="orden-items" id="kit-items"></div>
-    <button class="btn-ghost orden-add" id="k-add">＋ Agregar material</button>
+    <button class="btn-ghost orden-add" id="k-add">＋ Renglón manual</button>
     <div class="modal-acciones">
       <button class="btn-ghost" id="k-minimizar">▬ Minimizar</button>
       <button class="btn-ghost" id="k-cancelar">Cancelar</button>
       <button class="btn-primary" id="k-guardar">${kit ? 'Guardar cambios' : 'Crear kit'}</button>
-    </div>`, '640px');
+    </div>`, '780px');
   const vActual = ventanas.activa;
   const actualizarTitKit = () => {
     if (!vActual) return;
@@ -6666,36 +7930,136 @@ function modalKit(id, prefill) {
   if ($('#k-nombre')) $('#k-nombre').addEventListener('input', actualizarTitKit);
   if (base && base.nombre) actualizarTitKit();
 
+  let panelRapidoKit = null;
+
   const render = () => {
     const contK = $('#kit-items');
-    contK.innerHTML = estado.itemsKit.map((it) => `
+    if (estado.itemsKit.length === 0) {
+      contK.innerHTML = `<div style="padding:12px;border:1px dashed rgba(255,255,255,0.14);border-radius:9px;text-align:center;color:var(--texto-mute);font-size:12px">Aún no hay materiales en este kit. Usa el <b>Catálogo Multi-Selección</b> o <b>Pegar lista de texto</b> arriba para agregar varios de una vez.</div>`;
+      if (panelRapidoKit) panelRapidoKit.refrescarBadgesEnLista();
+      return;
+    }
+    contK.innerHTML = estado.itemsKit.map((it, idx) => {
+      const matRow = it.materialId ? estado.materiales.find((x) => x.id === it.materialId) : null;
+      const usarCompacto = !!(matRow && !it._editandoMat);
+      if (usarCompacto) {
+        return `
+        <div class="orden-item-compacto sin-reqdev" data-row="${it._id}">
+          <div class="ord-item-idx">#${idx + 1}</div>
+          <div class="ord-item-info">
+            <div class="ord-item-nom-wrap">
+              <span class="ord-item-nom">${esc(matRow.nombre)}</span>
+              <span class="ord-item-stock">(Disp: ${esc(formatearStockCompacto(matRow))})</span>
+              <button type="button" class="ord-item-edit-btn" data-cambiar-mat="${it._id}" title="Cambiar este material por otro">✎</button>
+            </div>
+          </div>
+          <div class="orden-cant-box">
+            <div class="cant-stepper">
+              <button type="button" data-step-dec="${it._id}" title="Restar 1">−</button>
+              <input type="number" step="any" min="0" placeholder="Cant." data-campo="cantidad" value="${it.cantidad}" />
+              <button type="button" data-step-inc="${it._id}" title="Sumar 1">＋</button>
+            </div>
+            <span class="ord-item-uni-tag">${esc(it.unidad || matRow.unidad || 'und')}</span>
+          </div>
+          <button type="button" class="btn-icon peligro" data-quitar="${it._id}" title="Quitar">✕</button>
+        </div>`;
+      }
+      return `
       <div class="orden-item-row" data-row="${it._id}">
         <div class="mat-picker">
-          <input type="text" class="mat-filtro" placeholder="🔎 Escribe para filtrar (nombre, codigo o categoria)" data-campo="filtro" value="${esc(it._filtro || '')}" />
+          <input type="text" class="mat-filtro" placeholder="🔎 Escribe para filtrar (ej: cable 12, pvc 1/2)" data-campo="filtro" value="${esc(it._filtro || '')}" />
           <select data-campo="materialId">${opcionesMaterialAgrupadas(it.materialId, it._filtro)}</select>
         </div>
         <input type="number" step="any" min="0" placeholder="Cantidad" data-campo="cantidad" value="${it.cantidad}" />
-        <button class="btn-icon peligro" data-quitar="${it._id}" title="Quitar">✕</button>
-      </div>`).join('');
-    contK.querySelectorAll('.orden-item-row').forEach((row) => {
+        <button type="button" class="btn-icon peligro" data-quitar="${it._id}" title="Quitar">✕</button>
+      </div>`;
+    }).join('');
+    contK.querySelectorAll('[data-row]').forEach((row) => {
       const rid = Number(row.dataset.row);
       const item = estado.itemsKit.find((x) => x._id === rid);
+      if (!item) return;
       const selEl = row.querySelector('select[data-campo="materialId"]');
       const filtroEl = row.querySelector('.mat-filtro');
       const cantEl = row.querySelector('input[data-campo="cantidad"]');
-      filtroEl.addEventListener('input', () => { item._filtro = filtroEl.value; selEl.innerHTML = opcionesMaterialAgrupadas(item.materialId, item._filtro); });
-      selEl.addEventListener('change', () => { item.materialId = selEl.value; });
-      cantEl.addEventListener('input', () => { item.cantidad = cantEl.value; });
+      const btnEditMat = row.querySelector('[data-cambiar-mat]');
+      const btnStepDec = row.querySelector('[data-step-dec]');
+      const btnStepInc = row.querySelector('[data-step-inc]');
+
+      if (btnEditMat) {
+        btnEditMat.addEventListener('click', () => { item._editandoMat = true; render(); });
+      }
+      if (filtroEl && selEl) {
+        filtroEl.addEventListener('input', () => { item._filtro = filtroEl.value; selEl.innerHTML = opcionesMaterialAgrupadas(item.materialId, item._filtro); });
+      }
+      if (selEl) {
+        selEl.addEventListener('change', () => {
+          item.materialId = selEl.value;
+          const m = estado.materiales.find((x) => x.id === item.materialId);
+          if (m) {
+            item.unidad = m.unidad || 'unidad';
+            if (!(Number(item.cantidad) > 0)) item.cantidad = 1;
+            item._editandoMat = false;
+            item._filtro = '';
+            render();
+          }
+        });
+      }
+      if (cantEl) {
+        cantEl.addEventListener('input', () => {
+          item.cantidad = cantEl.value;
+          if (panelRapidoKit) panelRapidoKit.refrescarBadgesEnLista();
+        });
+      }
+      if (btnStepDec && cantEl) {
+        btnStepDec.addEventListener('click', () => {
+          const nuevo = Math.max(0, roundPrec((Number(item.cantidad) || 0) - 1, 4));
+          item.cantidad = nuevo > 0 ? nuevo : '';
+          cantEl.value = item.cantidad;
+          if (panelRapidoKit) panelRapidoKit.refrescarBadgesEnLista();
+        });
+      }
+      if (btnStepInc && cantEl) {
+        btnStepInc.addEventListener('click', () => {
+          const nuevo = roundPrec((Number(item.cantidad) || 0) + 1, 4);
+          item.cantidad = nuevo;
+          cantEl.value = nuevo;
+          if (panelRapidoKit) panelRapidoKit.refrescarBadgesEnLista();
+        });
+      }
       row.querySelector('[data-quitar]').addEventListener('click', () => {
         estado.itemsKit = estado.itemsKit.filter((x) => x._id !== rid);
-        if (estado.itemsKit.length === 0) estado.itemsKit.push({ _id: Date.now(), materialId: '', cantidad: '', _filtro: '' });
         render();
       });
     });
+    if (panelRapidoKit) panelRapidoKit.refrescarBadgesEnLista();
   };
-  render();
 
-  $('#k-add').addEventListener('click', () => { estado.itemsKit.push({ _id: Date.now() + Math.random(), materialId: '', cantidad: '', _filtro: '' }); render(); });
+  panelRapidoKit = montarPanelDespachoRapido($('#k-panel-rapido'), {
+    etiquetaDestino: 'el kit',
+    obtenerItemsActuales: () => estado.itemsKit,
+    alAgregarItems: (lote) => {
+      const res = fusionarItemsEnLista(estado.itemsKit, lote);
+      estado.itemsKit = res.lista;
+      render();
+      if (res.agregados > 0 || res.sumados > 0) {
+        const partes = [];
+        if (res.agregados > 0) partes.push(`${res.agregados} agregado${res.agregados === 1 ? '' : 's'}`);
+        if (res.sumados > 0) partes.push(`${res.sumados} sumado${res.sumados === 1 ? '' : 's'}`);
+        toast(`✅ Kit actualizado: ${partes.join(' · ')}`, 'ok');
+      }
+    }
+  });
+  render();
+  if (!base && panelRapidoKit) {
+    setTimeout(() => panelRapidoKit.enfocarBuscador(), 80);
+  }
+
+  $('#k-add').addEventListener('click', () => {
+    estado.itemsKit.push({ _id: Date.now() + Math.random(), materialId: '', cantidad: '', unidad: '', _filtro: '', _editandoMat: true });
+    render();
+    const ultFiltro = Array.from($$('#kit-items .mat-filtro')).pop();
+    if (ultFiltro) ultFiltro.focus();
+  });
   if ($('#k-minimizar')) $('#k-minimizar').addEventListener('click', minimizarModal);
   $('#k-cancelar').addEventListener('click', () => cerrarVentana(vActual));
   $('#k-guardar').addEventListener('click', async () => {

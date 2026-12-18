@@ -95,7 +95,7 @@
       <!-- Vista: Inventario -->
       <section class="vista" id="vista-inventario" hidden>
         <div class="barra-acciones">
-          <input type="search" id="buscar-material" class="input-buscar" placeholder="Buscar por nombre, codigo o categoria..." />
+          <input type="search" id="buscar-material" class="input-buscar" placeholder="Buscar por nombre, código, calibre o palabras sueltas (ej: cable 12)..." />
           <select id="filtro-categoria" class="select"></select>
           <button id="btn-imprimir-inventario" class="btn-ghost" title="Imprimir o guardar en PDF el inventario ordenado con logos de la empresa">🖨️ Imprimir inventario</button>
           <button id="btn-escanear-ia-inv" class="btn-ghost btn-ia-scan" title="Escanear lista escrita a mano o foto con Inteligencia Artificial">📷 Escanear lista (IA)</button>
@@ -221,6 +221,6 @@
   <!-- Notificaciones -->
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="renderer.js?v=85"></script>
+  <script type="module" src="renderer.js?v=86"></script>
 </body>
 </html>
