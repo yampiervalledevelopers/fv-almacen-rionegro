@@ -26,7 +26,7 @@ import {
   convertirCantidadEntreUnidades, convertirAUnidadBase, desglosarRollosYMetros,
   esCategoriaTablerosProtecciones, normalizarAsignacionesFrente,
   resumenAsignacionesFrente, descontarAsignacionesPorSalida, actualizarAsignacionesFrente
-} from './db.js?v=86';
+} from './db.js?v=87';
 
 /* ------------------------------------------------------------------ */
 /* Estado global                                                       */
@@ -2242,8 +2242,93 @@ function inyectarExtras() {
       justify-self: start;
     }
   }
+  /* --- Barra de Dictado por Voz en Vivo dentro de Ordenes (v87) --- */
+  .o-dictado-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 11px;
+    margin: 0 0 11px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, rgba(6, 24, 54, 0.92), rgba(4, 15, 36, 0.95));
+    border: 1px solid rgba(0, 200, 255, 0.28);
+    transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+  }
+  .o-dictado-bar.activo {
+    border-color: rgba(255, 84, 112, 0.65);
+    background: linear-gradient(135deg, rgba(46, 16, 36, 0.5), rgba(6, 20, 44, 0.94));
+    box-shadow: 0 0 18px rgba(255, 84, 112, 0.18), inset 0 0 14px rgba(0, 200, 255, 0.06);
+  }
+  .o-dictado-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 200, 255, 0.48);
+    background: rgba(0, 200, 255, 0.14);
+    color: #e0f2fe;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    white-space: nowrap;
+  }
+  .o-dictado-btn:hover {
+    background: rgba(0, 200, 255, 0.24);
+    border-color: #00c8ff;
+    color: #fff;
+  }
+  .o-dictado-btn.grabando {
+    background: rgba(255, 84, 112, 0.24);
+    border-color: rgba(255, 84, 112, 0.85);
+    color: #ffe4e6;
+    animation: ai-ripple-red 1.2s ease-in-out infinite;
+  }
+  .o-dictado-estado {
+    flex: 1;
+    min-width: 200px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .o-dictado-live {
+    font-size: 12.5px;
+    color: #e2e8f0;
+    line-height: 1.35;
+    word-break: break-word;
+  }
+  .o-dictado-feedback {
+    align-self: flex-start;
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    line-height: 1.4;
+  }
+  .o-dictado-feedback.ok {
+    color: #86efac;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+  }
+  .o-dictado-feedback.warn {
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.38);
+  }
+  @keyframes voz-flash-kf {
+    0% { box-shadow: 0 0 0 2px rgba(0, 200, 255, 0.85), 0 0 20px rgba(0, 200, 255, 0.45); background: rgba(0, 200, 255, 0.18); }
+    100% { box-shadow: none; background: rgba(255, 255, 255, 0.03); }
+  }
+  .voz-flash {
+    animation: voz-flash-kf 1.1s ease-out;
+  }
   @media print {
-    .banner-solo-lectura { display: none !important; }
+    .banner-solo-lectura,
+    .o-dictado-bar { display: none !important; }
   }
   `;
   const style = document.createElement('style');
@@ -6248,7 +6333,11 @@ function interpretarListaTextoRapida(textoLibre) {
     quince: 15, veinte: 20, treinta: 30, cuarenta: 40, cincuenta: 50, cien: 100
   };
   const patPalabras = Object.keys(numPalabras).join('|');
-  const patUnidad = '(?:metros?|mts?|ml|m|unidades?|unds?|und|rollos?|rll|cajas?|tramos?|juegos?|pares?|tarros?|galon(?:es)?|bolsas?|paquetes?|bultos?)';
+  const patUnidadPura = '(?:metros?|mts?|ml|m|unidades?|unds?|und|rollos?|rll|piezas?|pzas?)';
+  const patContenedorDe = '(?:tarros?|galon(?:es)?|bolsas?|paquetes?|bultos?|tramos?|juegos?|pares?)';
+  const patUnidad = '(?:metros?|mts?|ml|m|unidades?|unds?|und|rollos?|rll|cajas?|tramos?|juegos?|pares?|tarros?|galon(?:es)?|bolsas?|paquetes?|bultos?|piezas?|pzas?)';
+  const reConteoPalabras = new RegExp(`\\b(?:\\d+|${patPalabras})\\b`, 'gi');
+  const reYCantidad = new RegExp(`\\s+y\\s+(?:\\d+|${patPalabras})\\b`, 'i');
 
   const lineasRaw = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const itemsCrudos = [];
@@ -6257,16 +6346,33 @@ function interpretarListaTextoRapida(textoLibre) {
     let limpia = lineaOrig
       .replace(/^[\s•*⚡▪▸\-–—]+/, '')
       .replace(/^\d+[.)]\s+(?=\d+\s|[a-zA-ZáéíóúÁÉÍÓÚñÑ])/, '')
+      .replace(/^(?:agrega(?:r|me)?|a[ñn]ad(?:e|ir)|pon(?:er|me)?|met(?:e|er)|dame|necesito|lleva(?:r)?)\s+(?:a\s+(?:esta|la)\s+orden(?:\s+de\s+\w+)?\s*)?(?:los\s+siguientes\s+materiales|estos\s+materiales|los\s+materiales|materiales)?\s*[:,-]?\s*/i, '')
       .trim();
     if (!limpia || limpia.length < 2) continue;
 
-    // Si una sola linea contiene comas o varios bloques dictados, desglosarla
-    const segmentos = (limpia.includes(',') || (limpia.split(/\s+/).length >= 8 && (limpia.match(/\b\d+\b/g) || []).length >= 2))
+    // Si una sola linea contiene comas, "y <cantidad>" o varios bloques dictados, desglosarla
+    const segmentos = (
+      limpia.includes(',')
+      || reYCantidad.test(limpia)
+      || (limpia.split(/\s+/).length >= 5 && (limpia.match(reConteoPalabras) || []).length >= 2)
+    )
       ? desglosarTextoEnItemsLocal(limpia)
       : [limpia];
 
     for (const segOrig of segmentos) {
-      let seg = String(segOrig || '').trim();
+      let seg = String(segOrig || '').trim()
+        .replace(/^(?:y|e|m[aá]s|tambi[eé]n|adem[aá]s)\s+/i, '')
+        .replace(/^(?:agrega(?:r|me)?|a[ñn]ad(?:e|ir)|pon(?:er|me)?|met(?:e|er)|dame|necesito|lleva(?:r)?)\s+/i, '')
+        .replace(/\b(\d{1,2})\s+por\s+(\d{1,2})\b/gi, '$1x$2')
+        .replace(/\b(?:tres|3)\s+cuartos\b/gi, '3/4')
+        .replace(/\b(?:un|1)\s+cuarto\b/gi, '1/4')
+        .replace(/\b(?:tres|3)\s+octavos\b/gi, '3/8')
+        .replace(/\b(?:cinco|5)\s+octavos\b/gi, '5/8')
+        .replace(/\bde\s+media\b/gi, 'de 1/2')
+        .replace(/\bmedia\s+pulgada\b/gi, '1/2 pulgada')
+        .replace(/\s+(?:y|e|con|m[aá]s)$/i, '')
+        .replace(/[.]+$/, '')
+        .trim();
       if (!seg || seg.length < 2) continue;
 
       let cant = 1;
@@ -6275,18 +6381,18 @@ function interpretarListaTextoRapida(textoLibre) {
       if (/\brollos?\b|\brll\b/i.test(seg)) unidadSeg = 'rollo';
       else if (/\b(?:metros?|mts?|ml)\b/i.test(seg) || /\b\d+(?:[.,]\d+)?\s*m\b/i.test(seg)) unidadSeg = 'metro';
 
-      const reInicioNum = new RegExp(`^(\\d+(?:[.,]\\d+)?)\\s*(?:${patUnidad}\\s+)?(?:de\\s+)?(.+)$`, 'i');
-      const reInicioPal = new RegExp(`^(${patPalabras})\\s+(?:${patUnidad}\\s+)?(?:de\\s+)?(.+)$`, 'i');
+      const reInicioNum = new RegExp(`^(\\d+(?:[.,]\\d+)?)\\s+(?:${patUnidadPura}\\s+|${patContenedorDe}\\s+de\\s+)?(?:de\\s+)?(.+)$`, 'i');
+      const reInicioPal = new RegExp(`^(${patPalabras})\\s+(?:${patUnidadPura}\\s+|${patContenedorDe}\\s+de\\s+)?(?:de\\s+)?(.+)$`, 'i');
       const reFinal = new RegExp(`^(.+?[^\\s:\\-–—xX*])(?:\\s*[:\\-–—xX*]\\s*|\\s+)(\\d+(?:[.,]\\d+)?)\\s*(?:${patUnidad})?$`, 'i');
 
       const mIniNum = seg.match(reInicioNum);
       const mIniPal = !mIniNum ? seg.match(reInicioPal) : null;
       const mFin = (!mIniNum && !mIniPal) ? seg.match(reFinal) : null;
 
-      if (mIniNum && !/^(?:pulgadas?|pelda[ñn]os?|awg|v|voltios?|mm|cm|cuartos?|octavos?|circuitos?)\b/i.test(mIniNum[2].trim())) {
+      if (mIniNum && !/^(?:pulgadas?|pelda[ñn]os?|awg|v|voltios?|mm|cm|cuartos?|octavos?|circuitos?|amperios?|amp|polos?|watts?|salidas?|huecos?)\b/i.test(mIniNum[2].trim())) {
         cant = Number(mIniNum[1].replace(',', '.')) || 1;
         resto = mIniNum[2].trim();
-      } else if (mIniPal && !/^(?:pulgadas?|pelda[ñn]os?|cuarto|octavo)\b/i.test(mIniPal[2].trim())) {
+      } else if (mIniPal && !/^(?:pulgadas?|pelda[ñn]os?|cuarto|octavo|amperios?|circuitos?|polos?|watts?|salidas?|huecos?)\b/i.test(mIniPal[2].trim())) {
         cant = numPalabras[mIniPal[1].toLowerCase()] || 1;
         resto = mIniPal[2].trim();
       } else if (mFin && mFin[1].trim().length >= 3 && !/(?:\b(?:cable|calibre|cal|caja|tubo|de|x|cto|circuito|tablero)|#)$/i.test(mFin[1].trim())) {
@@ -6313,7 +6419,11 @@ function interpretarListaTextoRapida(textoLibre) {
   const noReconocidos = [];
 
   for (const it of desglosados) {
-    const match = buscarMaterialInteligente(it.nombre, it.nombre);
+    let match = buscarMaterialInteligente(it.nombre, it.nombre);
+    if ((!match || !match.material) && /^cajas?\s+de\s+(.+)$/i.test(it.nombre)) {
+      const sinCajaDe = it.nombre.replace(/^cajas?\s+de\s+/i, '').trim();
+      match = buscarMaterialInteligente(sinCajaDe, sinCajaDe);
+    }
     if (match && match.material) {
       items.push({
         materialId: match.material.id,
@@ -6795,6 +6905,16 @@ function montarPanelDespachoRapido(hostEl, cfg) {
   };
 }
 
+// Puente entre modalOrden y el motor de voz continuo inicializado en initAsistente().
+const controlVoz = {
+  iniciar: null,
+  detener: null,
+  alternar: null,
+  aplicarAhora: null,
+  feedbackOrden: null,
+  sincronizarUI: null
+};
+
 function modalOrden(tipoInicial, precarga) {
   if (!exigirPermisoEdicion()) return;
   if (estado.materiales.length === 0) { toast('Primero agrega materiales al inventario', 'error'); return; }
@@ -6842,10 +6962,18 @@ function modalOrden(tipoInicial, precarga) {
 
   abrirModal(tituloBase, `
     ${borrador ? `<div class="orden-aviso">📝 Recuperamos una orden sin terminar. <button type="button" id="o-nuevo" class="link-btn">Empezar de nuevo</button></div>` : ''}
-    ${precarga ? `<div class="orden-aviso" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+    ${(precarga && (!precarga.vacia || precarga.aviso || precarga.desdeEscanerIA)) ? `<div class="orden-aviso" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
       <span>${esc(precarga.aviso || '🔁 Orden copiada. Ajusta lo que necesites y genera una nueva.')}</span>
       ${(precarga.desdeEscanerIA || tieneEscanerPrevio) ? `<button type="button" class="btn-ghost" id="o-regresar-ia-top" style="padding:4px 10px;font-size:12px;border-color:rgba(0,200,255,0.45);color:#7dd3fc">⬅️ Regresar al Lector IA (con lista precargada)</button>` : ''}
     </div>` : ''}
+    <div class="o-dictado-bar" id="o-dictado-bar">
+      <button type="button" class="o-dictado-btn" id="o-btn-dictar" title="Activar o detener dictado de voz continuo en esta orden">🎤 Dictar en vivo</button>
+      <div class="o-dictado-estado">
+        <div class="o-dictado-live" id="o-dictado-live">Di "frente 3A", "responsable Pedro", "8 cajas pvc 4x4", "quitar último" o "generar orden"</div>
+        <div class="o-dictado-feedback" id="o-dictado-feedback" hidden></div>
+      </div>
+      <button type="button" class="btn-primary" id="o-btn-aplicar-voz" hidden style="padding:5px 11px;font-size:11.5px;border-radius:16px">✈️ Aplicar ya</button>
+    </div>
     <div class="form-grid">
       <div class="campo">
         <label style="font-weight:700;color:#7dd3fc">Tipo de Orden</label>
@@ -7240,9 +7368,20 @@ function modalOrden(tipoInicial, precarga) {
     })
   });
   render();
-  if (!base && panelRapidoOrd) {
+  if ((!base || (precarga && precarga.vacia)) && panelRapidoOrd && !asistente.escuchando) {
     setTimeout(() => panelRapidoOrd.enfocarBuscador(), 80);
   }
+  if ($('#o-btn-dictar')) {
+    $('#o-btn-dictar').addEventListener('click', () => {
+      if (controlVoz.alternar) controlVoz.alternar({ desdeOrden: true });
+    });
+  }
+  if ($('#o-btn-aplicar-voz')) {
+    $('#o-btn-aplicar-voz').addEventListener('click', () => {
+      if (controlVoz.aplicarAhora) controlVoz.aplicarAhora();
+    });
+  }
+  if (controlVoz.sincronizarUI) controlVoz.sincronizarUI();
 
   const cambiarTipoOrdenInterno = (nuevoTipo) => {
     if (!TIPOS[nuevoTipo] || nuevoTipo === tipo) return;
@@ -7366,8 +7505,234 @@ function modalOrden(tipoInicial, precarga) {
     toast(`✨ ${nuevos.length} renglón(es) agregados desde IA a la orden`, 'ok');
   };
 
+  const destellarFilasPorMaterial = (materialIds) => {
+    const ids = new Set((materialIds || []).filter(Boolean));
+    if (ids.size === 0) return;
+    let ultimoRow = null;
+    estado.itemsOrden.forEach((it) => {
+      if (!ids.has(it.materialId)) return;
+      const row = document.querySelector(`#orden-items [data-row="${it._id}"]`);
+      if (!row) return;
+      row.classList.remove('voz-flash');
+      void row.offsetWidth;
+      row.classList.add('voz-flash');
+      ultimoRow = row;
+    });
+    if (ultimoRow && ultimoRow.scrollIntoView) {
+      ultimoRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
+
+  const aplicarResponsableVoz = (nombre, modo = 'reemplazar') => {
+    if (modo === 'limpiar') {
+      responsablesOrden = [{ _id: Date.now() + Math.random(), nombre: '', whatsapp: '' }];
+      renderResponsables();
+      return '';
+    }
+    const nomLimpio = String(nombre || '').trim();
+    if (!nomLimpio) return '';
+    const wa = buscarWhatsappResp(nomLimpio);
+    const vacio = responsablesOrden.length === 1 && !responsablesOrden[0].nombre.trim();
+    if (modo === 'agregar') {
+      if (vacio) {
+        responsablesOrden = [{ _id: Date.now() + Math.random(), nombre: nomLimpio, whatsapp: wa }];
+      } else if (!responsablesOrden.some((r) => normTxt(r.nombre) === normTxt(nomLimpio))) {
+        responsablesOrden.push({ _id: Date.now() + Math.random(), nombre: nomLimpio, whatsapp: wa });
+      }
+    } else if (responsablesOrden.length === 0 || vacio) {
+      responsablesOrden = [{ _id: Date.now() + Math.random(), nombre: nomLimpio, whatsapp: wa }];
+    } else {
+      responsablesOrden[0].nombre = nomLimpio;
+      responsablesOrden[0].whatsapp = wa;
+    }
+    renderResponsables();
+    return nomLimpio;
+  };
+
+  const comandoVozEnOrden = (cmd) => {
+    if (!cmd || !cmd.accion) return { ok: false, mensaje: 'Comando no reconocido', tipoMsg: 'warn' };
+    if (vActual && ventanas.activa !== vActual) restaurarVentana(vActual);
+
+    switch (cmd.accion) {
+      case 'tipo': {
+        if (!TIPOS[cmd.tipo]) return { ok: false, mensaje: `Tipo de orden inválido: ${cmd.tipo}`, tipoMsg: 'warn' };
+        cambiarTipoOrdenInterno(cmd.tipo);
+        return { ok: true, mensaje: `✅ Tipo cambiado a ${(TIPOS[tipo] || {}).label || tipo}` };
+      }
+      case 'frente': {
+        const sel = $('#o-frente');
+        if (!sel) return { ok: false, mensaje: 'No se encontró el campo de frente', tipoMsg: 'warn' };
+        if (cmd.valor === '') {
+          sel.value = '';
+          sel.dispatchEvent(new Event('change'));
+          persistir();
+          return { ok: true, mensaje: '✅ Frente quitado (sin frente)' };
+        }
+        if (!cmd.valor) {
+          return { ok: false, mensaje: `No encontré el frente "${cmd.crudo || ''}" en la lista`, tipoMsg: 'warn' };
+        }
+        sel.value = cmd.valor;
+        sel.dispatchEvent(new Event('change'));
+        persistir();
+        return { ok: true, mensaje: `✅ Frente: ${cmd.valor}` };
+      }
+      case 'responsable': {
+        if (cmd.modo === 'limpiar') {
+          aplicarResponsableVoz('', 'limpiar');
+          persistir();
+          return { ok: true, mensaje: '✅ Responsable limpiado' };
+        }
+        const nom = aplicarResponsableVoz(cmd.nombre, cmd.modo || 'reemplazar');
+        if (!nom) return { ok: false, mensaje: 'No escuché el nombre del responsable', tipoMsg: 'warn' };
+        persistir();
+        return { ok: true, mensaje: `✅ Responsable${cmd.modo === 'agregar' ? ' agregado' : ''}: ${nom}` };
+      }
+      case 'proveedor': {
+        if (tipo !== 'entrada') cambiarTipoOrdenInterno('entrada');
+        const inp = $('#o-proveedor');
+        if (inp) inp.value = String(cmd.valor || '').trim();
+        persistir();
+        return { ok: true, mensaje: `✅ Proveedor: ${cmd.valor || ''}` };
+      }
+      case 'nota': {
+        const inp = $('#o-nota');
+        if (!inp) return { ok: false, mensaje: 'No se encontró el campo de nota', tipoMsg: 'warn' };
+        const nuevoTxt = String(cmd.valor || '').trim();
+        if (cmd.modo === 'agregar' && inp.value.trim()) {
+          inp.value = `${inp.value.trim()} · ${nuevoTxt}`;
+        } else {
+          inp.value = nuevoTxt;
+        }
+        persistir();
+        return { ok: true, mensaje: `✅ Nota actualizada` };
+      }
+      case 'aplicarLote': {
+        const partesMsg = [];
+        const partesWarn = [];
+        if (cmd.tipo && TIPOS[cmd.tipo] && cmd.tipo !== tipo) {
+          cambiarTipoOrdenInterno(cmd.tipo);
+          partesMsg.push(`Tipo: ${TIPOS[tipo].label}`);
+        }
+        if (cmd.frente && $('#o-frente')) {
+          $('#o-frente').value = cmd.frente;
+          $('#o-frente').dispatchEvent(new Event('change'));
+          partesMsg.push(`Frente ${cmd.frente}`);
+        }
+        if (cmd.proveedor) {
+          if (tipo !== 'entrada') cambiarTipoOrdenInterno('entrada');
+          if ($('#o-proveedor')) $('#o-proveedor').value = cmd.proveedor;
+          partesMsg.push(`Proveedor ${cmd.proveedor}`);
+        }
+        if (cmd.nota && $('#o-nota')) {
+          $('#o-nota').value = $('#o-nota').value.trim() ? `${$('#o-nota').value.trim()} · ${cmd.nota}` : cmd.nota;
+          partesMsg.push('Nota');
+        }
+        if (Array.isArray(cmd.responsables) && cmd.responsables.length > 0) {
+          cmd.responsables.forEach((nom, i) => aplicarResponsableVoz(nom, i === 0 ? 'reemplazar' : 'agregar'));
+          partesMsg.push(`Resp: ${cmd.responsables.join(', ')}`);
+        }
+        const itemsValidos = Array.isArray(cmd.items) ? cmd.items.filter((it) => it && it.materialId) : [];
+        if (itemsValidos.length > 0) {
+          const resFus = fusionarItemsEnLista(estado.itemsOrden, itemsValidos);
+          estado.itemsOrden = resFus.lista;
+          render();
+          destellarFilasPorMaterial(itemsValidos.map((it) => it.materialId));
+          const resumenItems = itemsValidos.slice(0, 4).map((it) => {
+            const m = estado.materiales.find((x) => x.id === it.materialId);
+            return `${fmtNum(it.cantidad)}${it.unidad === 'metro' ? 'm' : (it.unidad === 'rollo' ? ' rll' : '')} ${m ? m.nombre : 'item'}`;
+          }).join(', ') + (itemsValidos.length > 4 ? ` (+${itemsValidos.length - 4} más)` : '');
+          partesMsg.push(`+${itemsValidos.length} material(es): ${resumenItems}`);
+        }
+        persistir();
+        if (Array.isArray(cmd.noReconocidos) && cmd.noReconocidos.length > 0) {
+          partesWarn.push(`No reconocido: ${cmd.noReconocidos.slice(0, 3).join(', ')}${cmd.noReconocidos.length > 3 ? '...' : ''}`);
+        }
+        if (partesMsg.length === 0 && partesWarn.length > 0) {
+          return { ok: false, mensaje: `⚠️ ${partesWarn.join(' · ')}`, tipoMsg: 'warn' };
+        }
+        const textoFinal = `✅ ${partesMsg.join(' · ')}${partesWarn.length ? ' · ⚠️ ' + partesWarn.join(' · ') : ''}`;
+        return { ok: true, mensaje: textoFinal, tipoMsg: partesWarn.length ? 'warn' : 'ok' };
+      }
+      case 'quitarUltimo': {
+        if (estado.itemsOrden.length === 0) return { ok: false, mensaje: 'La lista ya está vacía', tipoMsg: 'warn' };
+        const quitado = estado.itemsOrden.pop();
+        const mat = quitado && quitado.materialId ? estado.materiales.find((x) => x.id === quitado.materialId) : null;
+        render();
+        persistir();
+        return { ok: true, mensaje: `↩️ Quitado: ${mat ? mat.nombre : 'último renglón'}` };
+      }
+      case 'quitarPorNombre': {
+        if (estado.itemsOrden.length === 0) return { ok: false, mensaje: 'La lista está vacía', tipoMsg: 'warn' };
+        const qNorm = normTxt(cmd.consulta || '');
+        let idxQuitar = -1;
+        for (let i = estado.itemsOrden.length - 1; i >= 0; i--) {
+          const it = estado.itemsOrden[i];
+          const mat = it.materialId ? estado.materiales.find((x) => x.id === it.materialId) : null;
+          if (!mat) continue;
+          if (coincideBusquedaFlexible(mat, cmd.consulta) || (qNorm && normTxt(mat.nombre).includes(qNorm))) {
+            idxQuitar = i;
+            break;
+          }
+        }
+        if (idxQuitar < 0) return { ok: false, mensaje: `No encontré "${cmd.consulta}" en esta orden`, tipoMsg: 'warn' };
+        const [rem] = estado.itemsOrden.splice(idxQuitar, 1);
+        const matRem = rem && rem.materialId ? estado.materiales.find((x) => x.id === rem.materialId) : null;
+        render();
+        persistir();
+        return { ok: true, mensaje: `🗑 Quitado: ${matRem ? matRem.nombre : cmd.consulta}` };
+      }
+      case 'vaciarLista': {
+        estado.itemsOrden = [];
+        render();
+        persistir();
+        return { ok: true, mensaje: '🗑 Lista de materiales vaciada' };
+      }
+      case 'cambiarCantidadUltimo': {
+        if (estado.itemsOrden.length === 0) return { ok: false, mensaje: 'No hay materiales para modificar', tipoMsg: 'warn' };
+        const ult = estado.itemsOrden[estado.itemsOrden.length - 1];
+        const cant = Number(cmd.cantidad);
+        if (!(cant > 0)) return { ok: false, mensaje: 'Cantidad inválida', tipoMsg: 'warn' };
+        const mat = ult.materialId ? estado.materiales.find((x) => x.id === ult.materialId) : null;
+        ult.cantidad = roundPrec(cant, 4);
+        if (mat && soportaConversionRolloMetro(mat) && (cmd.unidad === 'metro' || cmd.unidad === 'rollo')) {
+          ult.unidad = cmd.unidad;
+        }
+        render();
+        persistir();
+        if (ult.materialId) destellarFilasPorMaterial([ult.materialId]);
+        return { ok: true, mensaje: `✏️ ${mat ? mat.nombre : 'Último renglón'}: ${fmtNum(ult.cantidad)} ${ult.unidad || (mat ? mat.unidad : '')}` };
+      }
+      case 'reqDevolucionUltimo': {
+        if (tipo !== 'salida') return { ok: false, mensaje: 'La devolución solo aplica en órdenes de salida', tipoMsg: 'warn' };
+        if (estado.itemsOrden.length === 0) return { ok: false, mensaje: 'No hay materiales en la lista', tipoMsg: 'warn' };
+        const ult = estado.itemsOrden[estado.itemsOrden.length - 1];
+        const mat = ult.materialId ? estado.materiales.find((x) => x.id === ult.materialId) : null;
+        ult.reqDevolucion = !!cmd.valor;
+        render();
+        persistir();
+        if (ult.materialId) destellarFilasPorMaterial([ult.materialId]);
+        return { ok: true, mensaje: `🔧 ${mat ? mat.nombre : 'Último renglón'}: ${ult.reqDevolucion ? 'Requiere devolución' : 'Sin devolución'}` };
+      }
+      case 'generarOrden': {
+        const validos = estado.itemsOrden.filter((it) => it.materialId && Number(it.cantidad) > 0);
+        if (validos.length === 0) return { ok: false, mensaje: 'Agrega al menos un material antes de generar la orden', tipoMsg: 'warn' };
+        if (controlVoz.detener) controlVoz.detener(false);
+        setTimeout(() => { const b = $('#o-guardar'); if (b) b.click(); }, 60);
+        return { ok: true, mensaje: '📄 Generando orden...' };
+      }
+      case 'cancelarOrden': {
+        limpiarBorradorClave(clavePropia);
+        cerrarVentana(vActual);
+        return { ok: true, mensaje: '✖ Orden cerrada' };
+      }
+      default:
+        return { ok: false, mensaje: 'Comando no soportado en la orden', tipoMsg: 'warn' };
+    }
+  };
+
   if (vActual) {
     vActual.aplicarDatosIA = aplicarDatosIAEnOrden;
+    vActual.comandoVozEnOrden = comandoVozEnOrden;
     vActual.agregarItemsExternos = (lote) => {
       if (vActual && ventanas.activa !== vActual) {
         restaurarVentana(vActual);
@@ -7493,6 +7858,7 @@ function modalOrden(tipoInicial, precarga) {
   if ($('#o-minimizar')) $('#o-minimizar').addEventListener('click', minimizarModal);
   $('#o-cancelar').addEventListener('click', () => { limpiarBorradorClave(clavePropia); cerrarVentana(vActual); });
   $('#o-guardar').addEventListener('click', async () => {
+    if (asistente.escuchando && controlVoz.detener) controlVoz.detener(false);
     const listaItemsActual = (vActual && vActual.snapshot && vActual.snapshot.itemsOrden) ? vActual.snapshot.itemsOrden : (estado.itemsOrden || misItemsOrden);
     const items = listaItemsActual
       .filter((it) => it.materialId && Number(it.cantidad) > 0)
@@ -11058,6 +11424,7 @@ const CLOUD_FUNCTION_URL = 'https://asistente-5lyachxl4a-uc.a.run.app';
 function normalizarJergaElectrica(str) {
   let s = normTxt(str || '');
   s = s
+    .replace(/\b(\d{1,2})\s+por\s+(\d{1,2})\b/g, '$1x$2')
     .replace(/\b(?:tres|3)\s+cuartos\b/g, '3/4')
     .replace(/\b(?:un|1)\s+cuarto\b/g, '1/4')
     .replace(/\b(?:tres|3)\s+octavos\b/g, '3/8')
@@ -11069,6 +11436,7 @@ function normalizarJergaElectrica(str) {
     .replace(/\broja\b/g, 'rojo')
     .replace(/\bblanca\b/g, 'blanco')
     .replace(/\bnegra\b/g, 'negro')
+    .replace(/\bradwell\b|\brawel\b|\brabel\b|\brauel\b/g, 'rawelt')
     .replace(/\b(?:calibre|cal|no\.?|nro\.?|num\.?)\s*(\d+)\b/g, '#$1')
     .replace(/\b(?:cto|ctos|circuito|circuitos)\.?\s*(?:\d+\s*)?(?=(?:rojo|blanco|verde|amarillo|azul|negro|gris|naranja|tierra|#?\d+)\b)/g, 'cable ')
     .replace(/\b(?:cto|ctos)\.?\b/g, 'cable')
@@ -11077,10 +11445,10 @@ function normalizarJergaElectrica(str) {
     .replace(/\b2400\b/g, '4x4')
     .replace(/\btuberia\b/g, 'tubo')
     .replace(/\bcoraza\b/g, 'flexible')
-    .replace(/\bminibreaker\b|\btaco\b|\bdisyuntor\b/g, 'breaker')
+    .replace(/\bminibreaker\b|\btacos?\b|\bdisyuntor\b/g, 'breaker')
     .replace(/\bprensa\s*estopa\b/g, 'prensacable')
     .replace(/\bregleta\b/g, 'bornera')
-    .replace(/\bgrapa\b/g, 'abrazadera')
+    .replace(/\bgrapas?\b/g, 'abrazadera')
     .replace(/\bsonda\b|\bpasacables\b/g, 'pesca')
     .replace(/\bdobladora\b/g, 'curvador')
     .replace(/\bunds?\b|\bunid(?:ades|ad)?\b|\bmts?\b|\bmetros?\b|\brollos?\b/g, ' ')
@@ -12494,8 +12862,8 @@ function modalEscanearListaIA(opciones = {}) {
 }
 
 /* ==================================================================
-   ASISTENTE DE VOZ - ARQUITECTURA SIMPLE CON GEMINI
-   Todo va a Gemini. El frontend solo ejecuta lo que Gemini responde.
+   ASISTENTE DE VOZ v87 - MOTOR LOCAL INSTANTANEO (0 ms) + WEB SPEECH
+   CONTINUO + FALLBACK GEMINI (1 sola llamada en audio)
    ================================================================== */
 const asistente = {
   recognition: null,
@@ -12503,6 +12871,8 @@ const asistente = {
   mediaStream: null,
   audioChunks: [],
   timerSegundos: null,
+  timerAutoEnvio: null,
+  primerPendingTs: 0,
   segundosGrabados: 0,
   cancelarGrabacionActual: false,
   escuchando: false,
@@ -12510,11 +12880,17 @@ const asistente = {
   hablando: false,
   procesando: false,
   panelVisible: false,
+  modoVoz: 'webspeech',
+  erroresConsecutivosWS: 0,
+  ultimoFeedbackOrden: '',
+  ultimoFeedbackTipo: 'ok',
   historial: [],
   buffer: '',
   ultimoInterim: '',
   lastText: '',
-  lastTextTime: 0
+  lastTextTime: 0,
+  lastFinalChunk: '',
+  lastFinalChunkTime: 0
 };
 
 const ALIAS_VISTAS = {
@@ -12536,6 +12912,62 @@ async function hablarAgente(_texto) {
   return;
 }
 
+function mostrarFeedbackEnOrden(texto, tipo = 'ok') {
+  asistente.ultimoFeedbackOrden = String(texto || '');
+  asistente.ultimoFeedbackTipo = tipo === 'warn' ? 'warn' : 'ok';
+  const fb = document.getElementById('o-dictado-feedback');
+  if (!fb) return;
+  if (!asistente.ultimoFeedbackOrden) {
+    fb.hidden = true;
+    fb.textContent = '';
+    fb.className = 'o-dictado-feedback';
+    return;
+  }
+  fb.hidden = false;
+  fb.textContent = asistente.ultimoFeedbackOrden;
+  fb.className = `o-dictado-feedback ${asistente.ultimoFeedbackTipo}`;
+}
+
+function sincronizarBarraDictadoOrden() {
+  const bar = document.getElementById('o-dictado-bar');
+  const btn = document.getElementById('o-btn-dictar');
+  const live = document.getElementById('o-dictado-live');
+  const btnAplicar = document.getElementById('o-btn-aplicar-voz');
+  const fb = document.getElementById('o-dictado-feedback');
+  const activo = !!asistente.escuchando;
+  const pendiente = [asistente.buffer.trim(), asistente.ultimoInterim.trim()].filter(Boolean).join(' ').trim();
+
+  if (bar) bar.classList.toggle('activo', activo);
+  if (btn) {
+    btn.classList.toggle('grabando', activo);
+    btn.textContent = activo ? '⏹ Detener' : '🎤 Dictar en vivo';
+  }
+  if (live) {
+    if (asistente.procesando) {
+      live.textContent = '🧠 Procesando comando con IA...';
+    } else if (activo && pendiente) {
+      live.textContent = `🎤 "${pendiente}"`;
+    } else if (activo && asistente.modoVoz === 'mediarecorder') {
+      const m = Math.floor(asistente.segundosGrabados / 60);
+      const s = String(asistente.segundosGrabados % 60).padStart(2, '0');
+      live.textContent = `🔴 Grabando audio (${m}:${s})... toca "✈️ Aplicar ya" al terminar`;
+    } else if (activo) {
+      live.textContent = '🔴 Escuchando en vivo... di "frente 3A", "responsable Pedro" o materiales';
+    } else {
+      live.textContent = 'Di "frente 3A", "responsable Pedro", "8 cajas pvc 4x4", "quitar último" o "generar orden"';
+    }
+  }
+  if (btnAplicar) {
+    const mostrar = (activo && asistente.modoVoz === 'mediarecorder') || !!pendiente;
+    btnAplicar.hidden = !mostrar;
+  }
+  if (fb && asistente.ultimoFeedbackOrden) {
+    fb.hidden = false;
+    fb.textContent = asistente.ultimoFeedbackOrden;
+    fb.className = `o-dictado-feedback ${asistente.ultimoFeedbackTipo === 'warn' ? 'warn' : 'ok'}`;
+  }
+}
+
 function sincronizarBotonesMic(activoGrabando) {
   const fabMic = $('.ai-fab-mic');
   const chatMic = document.getElementById('ai-chat-mic');
@@ -12543,6 +12975,7 @@ function sincronizarBotonesMic(activoGrabando) {
   if (fabMic) fabMic.classList.toggle('grabando', !!activoGrabando);
   if (chatMic) chatMic.classList.toggle('grabando', !!activoGrabando);
   if (fabMain) fabMain.classList.toggle('activo', !!asistente.escuchando);
+  sincronizarBarraDictadoOrden();
 }
 
 // --- Reactivar microfono Web Speech (si el navegador lo soporta) ---
@@ -12640,8 +13073,9 @@ async function fetchConTimeout(url, options, timeoutMs = 26000) {
 // Separa un texto dictado por voz (con o sin comas) en bloques individuales de material + cantidad
 function desglosarTextoEnItemsLocal(texto) {
   let s = String(texto || '').trim();
-  s = s.replace(/^.*?(?:siguientes\s+materiales|estos\s+materiales|los\s+materiales|agrega(?:r|me)?\s+a\s+(?:esta|la)\s+orden(?:\s+de\s+\w+)?(?:\s+los\s+siguientes\s+materiales)?|abre\s+una\s+orden(?:\s+de\s+\w+)?\s+con)\s*[:,-]?\s*/i, '');
+  s = s.replace(/^.*?(?:siguientes\s+materiales|estos\s+materiales|los\s+materiales|(?:agrega(?:r|me)?|a[ñn]ad(?:e|ir)|pon(?:er|me)?|met(?:e|er)|dame|necesito|lleva(?:r)?)\s+(?:a\s+(?:esta|la)\s+orden(?:\s+de\s+\w+)?(?:\s+los\s+siguientes\s+materiales)?|con)|abre\s+una\s+orden(?:\s+de\s+\w+)?\s+con)\s*[:,-]?\s*/i, '');
   s = s
+    .replace(/\b(\d{1,2})\s+por\s+(\d{1,2})\b/gi, '$1x$2')
     .replace(/\b(?:tres|3)\s+cuartos\b/gi, '3/4')
     .replace(/\b(?:un|1)\s+cuarto\b/gi, '1/4')
     .replace(/\b(?:tres|3)\s+octavos\b/gi, '3/8')
@@ -12655,6 +13089,12 @@ function desglosarTextoEnItemsLocal(texto) {
     seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12,
     quince: 15, veinte: 20, treinta: 30, cuarenta: 40, cincuenta: 50, cien: 100
   };
+  const limpiarBloque = (b) => String(b || '')
+    .replace(/[,;.]+$/g, '')
+    .replace(/^(?:y|e|m[aá]s|tambi[eé]n|adem[aá]s)\s+/i, '')
+    .replace(/\s+(?:y|e|con|m[aá]s)$/i, '')
+    .trim();
+
   const tokens = s.split(/\s+/);
   const bloques = [];
   let actual = [];
@@ -12664,11 +13104,11 @@ function desglosarTextoEnItemsLocal(texto) {
     if (!tLimpio) return false;
     const sigLimpio = (sigTok || '').replace(/[,;.]/g, '');
     if (/^\d+(?:[.,]\d+)?$/.test(tLimpio)) {
-      if (sigLimpio && /^(?:pulgadas?|pelda[ñn]os?|awg|v|voltios?|mm|cm|cuartos|octavos)$/i.test(sigLimpio)) return false;
+      if (sigLimpio && /^(?:pulgadas?|pelda[ñn]os?|awg|v|voltios?|mm|cm|cuartos|octavos|amperios?|amp|circuitos?|ctos?|polos?|watts?|salidas?|huecos?)$/i.test(sigLimpio)) return false;
       return true;
     }
     if (numMap[tLimpio] !== undefined) {
-      if (sigLimpio && /^(?:pulgadas?|pelda[ñn]os?|cuarto|octavo)$/i.test(sigLimpio)) return false;
+      if (sigLimpio && /^(?:pulgadas?|pelda[ñn]os?|cuarto|octavo|amperios?|amp|circuitos?|ctos?|polos?|watts?|salidas?|huecos?)$/i.test(sigLimpio)) return false;
       return true;
     }
     return false;
@@ -12680,13 +13120,13 @@ function desglosarTextoEnItemsLocal(texto) {
     const prevTeniaComa = actual.length > 0 && /[,;]$/.test(actual[actual.length - 1]);
     const sig = tokens[i + 1] || '';
     if (actual.length > 0 && esCantidadInicio(tok, sig) && (prevTeniaComa || !noSepararTras.test(prev))) {
-      bloques.push(actual.join(' ').replace(/[,;.]+$/g, '').trim());
+      bloques.push(limpiarBloque(actual.join(' ')));
       actual = [tok];
     } else {
       actual.push(tok);
     }
   }
-  if (actual.length > 0) bloques.push(actual.join(' ').replace(/[,;.]+$/g, '').trim());
+  if (actual.length > 0) bloques.push(limpiarBloque(actual.join(' ')));
   return bloques.filter((b) => b.length >= 2 && !/^(?:los\s+siguientes\s+materiales|agrega(?:r)?|orden\s+de\s+\w+)$/i.test(b));
 }
 
@@ -12775,7 +13215,7 @@ function actualizarPanel() {
   if (!body) return;
   const ultimos = asistente.historial.slice(-10);
   if (ultimos.length === 0) {
-    body.innerHTML = `<div class="ai-bubble ai-bubble-agent">👋 ¡Hola! Pulsa el micrófono 🎤 para hablar y luego toca <b>"✈️ Enviar audio"</b>, o escribe abajo tu comando.</div>`;
+    body.innerHTML = `<div class="ai-bubble ai-bubble-agent">👋 ¡Hola! Pulsa 🎤 para dictar en vivo. Prueba diciendo <b>"abrir nueva orden"</b> y ve dictando frente, responsable y materiales.</div>`;
     return;
   }
   body.innerHTML = ultimos.map((m) => {
@@ -12786,6 +13226,7 @@ function actualizarPanel() {
 }
 
 function actualizarEstado(txt) {
+  sincronizarBarraDictadoOrden();
   const el = $('.ai-panel-status');
   if (!el) return;
   if (txt) { el.innerHTML = `<span class="ai-status-text">${esc(txt)}</span>`; return; }
@@ -12794,47 +13235,344 @@ function actualizarEstado(txt) {
     return;
   }
   if (asistente.escuchando) {
-    const m = Math.floor(asistente.segundosGrabados / 60);
-    const s = String(asistente.segundosGrabados % 60).padStart(2, '0');
-    const txtVoz = (asistente.buffer.trim() || asistente.ultimoInterim.trim());
-    const detalle = txtVoz
-      ? `🎤 "${esc(txtVoz)}"`
-      : `🔴 Grabando tu voz (${m}:${s})... Habla tranquilo y pulsa "✈️ Enviar audio"`;
+    const txtVoz = [asistente.buffer.trim(), asistente.ultimoInterim.trim()].filter(Boolean).join(' ').trim();
+    let detalle;
+    if (txtVoz) {
+      detalle = `🎤 "${esc(txtVoz)}"`;
+    } else if (asistente.modoVoz === 'mediarecorder') {
+      const m = Math.floor(asistente.segundosGrabados / 60);
+      const s = String(asistente.segundosGrabados % 60).padStart(2, '0');
+      detalle = `🔴 Grabando tu voz (${m}:${s})... toca "✈️ Enviar ahora" al terminar`;
+    } else {
+      detalle = '🔴 Escuchando en vivo... di "abrir nueva orden" o un comando';
+    }
     el.innerHTML = `<span class="ai-status-listening"><span class="ai-bar"></span><span class="ai-bar"></span><span class="ai-bar"></span><span class="ai-bar"></span><span class="ai-bar"></span> <span style="margin-left:6px;color:#e2e8f0">${detalle}</span></span>`;
     return;
   }
-  el.innerHTML = '<span class="ai-status-text">Toca el micrófono 🎤 para hablar o escribe abajo</span>';
+  el.innerHTML = '<span class="ai-status-text">Toca el micrófono 🎤 para dictar en vivo o escribe abajo</span>';
 }
 
-// --- Navegacion y apertura de formularios local instantanea (0 ms) ---
-function intentarNavLocal(texto) {
-  const t = normTxt(texto).replace(/[.,;:!?]+/g, '').trim();
+/* ==================================================================
+   MOTOR LOCAL INSTANTANEO DE COMANDOS DE VOZ (0 ms, sin esperar IA)
+   ================================================================== */
+function parsearNumeroHablado(tokenStr) {
+  const s = normTxt(tokenStr || '').replace(/[.,;:!?]+$/g, '').trim();
+  if (!s) return NaN;
+  const numDirecto = Number(s.replace(',', '.'));
+  if (/^\d+(?:[.,]\d+)?$/.test(s) && Number.isFinite(numDirecto) && numDirecto > 0) return numDirecto;
 
-  // Comandos directos para abrir nueva orden de salida / entrada / devolución o escáner IA
-  if (/^(?:abre|abrir|crea|crear|nueva|nuevo|hacer|generar)?\s*(?:una\s+)?(?:nueva\s+)?orden\s+de\s+(salida|entrada|pedido|devolucion)$/.test(t)) {
-    if (!puedeEditar()) {
-      agregarAlHistorial('usuario', texto);
-      agregarAlHistorial('agente', '👁️ Tu cuenta es de Solo lectura. Puedes consultarme existencias o movimientos, pero solo el almacenista puede crear órdenes.');
-      actualizarPanel();
-      return true;
-    }
-    const mOrd = t.match(/(salida|entrada|pedido|devolucion)$/);
-    const tipoOrd = mOrd[1] === 'pedido' ? 'entrada' : mOrd[1];
-    const vistaActual = document.querySelector('.menu-item.active')?.dataset?.vista || '';
-    if (vistaActual !== 'ordenes') {
-      const btnOrd = document.querySelector('.menu-item[data-vista="ordenes"]');
-      if (btnOrd) btnOrd.click();
-    }
-    const ultimoUsuario = [...asistente.historial].reverse().find((h) => h.rol === 'usuario' && h.texto && h.texto.length > 35);
-    agregarAlHistorial('usuario', texto);
-    if (ultimoUsuario && intentarArmarOrdenLocalSiFallaIA(ultimoUsuario.texto)) {
-      return true;
-    }
-    modalOrden(tipoOrd);
-    agregarAlHistorial('agente', `Listo, abrí una nueva orden de ${tipoOrd}.`);
-    actualizarPanel();
-    return true;
+  const mapaBase = {
+    cero: 0, un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5,
+    seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12,
+    trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19,
+    veinte: 20, veintiun: 21, veintiuno: 21, veintiuna: 21, veintidos: 22, veintitres: 23,
+    veinticuatro: 24, veinticinco: 25, veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29,
+    treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90,
+    cien: 100, ciento: 100, doscientos: 200, trescientos: 300, cuatrocientos: 400, quinientos: 500,
+    mil: 1000
+  };
+  if (s === 'medio' || s === 'media') return 0.5;
+  if (mapaBase[s] !== undefined) return mapaBase[s] > 0 ? mapaBase[s] : NaN;
+
+  const partes = s.split(/\s+/).filter((p) => p && p !== 'y');
+  if (partes.length === 0) return NaN;
+  let total = 0;
+  for (const p of partes) {
+    if (p === 'mil') total = (total || 1) * 1000;
+    else if (mapaBase[p] !== undefined) total += mapaBase[p];
+    else return NaN;
   }
+  return total > 0 ? total : NaN;
+}
+
+function capitalizarNombrePropio(str) {
+  return String(str || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .split(' ')
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(' ');
+}
+
+function resolverNombreResponsableHablado(textoCrudo, conocidos = []) {
+  const limpio = String(textoCrudo || '').replace(/[.,;:!?]+/g, '').replace(/\s+/g, ' ').trim();
+  if (!limpio) return '';
+  const nBuscado = normTxt(limpio);
+  const lista = Array.isArray(conocidos) ? conocidos : [];
+  const exacto = lista.find((n) => normTxt(n) === nBuscado);
+  if (exacto) return exacto;
+  return capitalizarNombrePropio(limpio);
+}
+
+function resolverFrenteHablado(textoCrudo, contratosObj) {
+  const mapaNum = {
+    cero: '0', uno: '1', un: '1', una: '1', dos: '2', tres: '3', cuatro: '4', cinco: '5',
+    seis: '6', siete: '7', ocho: '8', nueve: '9', diez: '10', once: '11', doce: '12',
+    trece: '13', catorce: '14', quince: '15', veinte: '20'
+  };
+  let s = normTxt(textoCrudo || '').replace(/[.,;:!?¿¡]+/g, '').trim();
+  s = s.replace(/\b(?:para|al|el|frente|de|obra|numero|nro|intervencion)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s) return null;
+  s = s.split(' ').map((tk) => mapaNum[tk] !== undefined ? mapaNum[tk] : tk).join(' ');
+  const compacto = s.replace(/\s+/g, '');
+
+  const contratos = contratosObj && typeof contratosObj === 'object' ? contratosObj : {};
+  for (const c in contratos) {
+    const fs = Array.isArray(contratos[c]) ? contratos[c] : [];
+    for (const f of fs) {
+      const fNorm = normTxt(f);
+      const fComp = fNorm.replace(/\s+/g, '');
+      if (fNorm === s || fComp === compacto) return f;
+    }
+  }
+  return null;
+}
+
+function detectarAperturaOrdenVacia(texto) {
+  const t = normTxt(texto || '').replace(/[.,;:!?¿¡]+/g, '').replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+
+  const reOrden = /^(?:por\s+favor\s+)?(?:(?:abre|abrir|abreme|crea|crear|inicia|iniciar|hacer|haz|generar|genera|necesito|quiero)\s+(?:una\s+|la\s+)?(?:nueva\s+)?orden|(?:una\s+)?nueva\s+orden|orden\s+(?:vacia|en\s+blanco)|orden\s+de\s+(salida|entrada|pedido|devolucion))(?:\s+de\s+(salida|entrada|pedido|devolucion))?(?:\s+(?:vacia|en\s+blanco|nueva|para\s+dictar))?$/;
+  const m1 = t.match(reOrden);
+  if (m1) {
+    const tipoRaw = m1[1] || m1[2] || 'salida';
+    return { tipo: tipoRaw === 'pedido' ? 'entrada' : tipoRaw };
+  }
+
+  const reTipoDirecto = /^(?:por\s+favor\s+)?(?:(?:abre|abrir|abreme|crea|crear|inicia|iniciar)\s+)?(?:una\s+|un\s+)?(?:nueva|nuevo)\s+(salida|entrada|pedido|devolucion)(?:\s+(?:vacia|en\s+blanco|para\s+dictar))?$/;
+  const m2 = t.match(reTipoDirecto);
+  if (m2) {
+    const tipoRaw = m2[1] || 'salida';
+    return { tipo: tipoRaw === 'pedido' ? 'entrada' : tipoRaw };
+  }
+  return null;
+}
+
+function detectarDetenerDictado(texto) {
+  const t = normTxt(texto || '').replace(/[.,;:!?¿¡]+/g, '').replace(/\s+/g, ' ').trim();
+  if (!t) return false;
+  return /^(?:detener|parar|pausar|terminar|apagar|silenciar|cortar|cerrar)\s+(?:el\s+)?(?:dictado|microfono|mic|audio|escucha|voz)$/.test(t)
+    || /^(?:dejar|deja|para)\s+de\s+(?:escuchar|dictar|grabar)$/.test(t)
+    || /^(?:listo\s+microfono|basta\s+de\s+escuchar|ya\s+no\s+escuches|silencio\s+microfono)$/.test(t);
+}
+
+function esComandoCortoDeControlVoz(texto) {
+  if (!texto) return false;
+  if (detectarDetenerDictado(texto) || detectarAperturaOrdenVacia(texto)) return true;
+  const t = normTxt(texto).replace(/[.,;:!?¿¡]+/g, '').replace(/\s+/g, ' ').trim();
+  return /^(?:generar|guardar|imprimir|cancelar|cerrar|vaciar|quitar|borrar|deshacer|sin\s+frente|frente\s+\S+(?:\s+[a-z])?|requiere\s+devolucion|no\s+requiere\s+devolucion|cambiar\s+cantidad\s+a\s+.+)$/.test(t);
+}
+
+function interpretarComandoVozEnOrden(texto, contratosObj, responsablesConocidos = []) {
+  const raw = String(texto || '').trim();
+  if (!raw) return null;
+  const t = normTxt(raw).replace(/[.,;:!?¿¡]+/g, '').replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+
+  // 1. Generar / imprimir orden
+  if (/^(?:generar|guardar|imprimir|finalizar|crear|listo\s+generar|terminar)\s+(?:la\s+|esta\s+)?orden(?:\s+e\s+imprimir)?$/.test(t)
+    || /^(?:generar\s+e\s+imprimir|imprimir\s+la\s+orden|listo\s+imprime|listo\s+guarda)$/.test(t)) {
+    return { accion: 'generarOrden' };
+  }
+
+  // 2. Cancelar / cerrar orden
+  if (/^(?:cancelar|cerrar|descartar|salir\s+de)\s+(?:la\s+|esta\s+)?orden$/.test(t)) {
+    return { accion: 'cancelarOrden' };
+  }
+
+  // 3. Vaciar lista
+  if (/^(?:vaciar|limpiar|borrar\s+todos?|quitar\s+todos?)\s+(?:la\s+|los\s+)?(?:lista|materiales|renglones|items)$/.test(t)) {
+    return { accion: 'vaciarLista' };
+  }
+
+  // 4. Quitar último renglón
+  if (/^(?:quitar|borrar|eliminar|sacar|deshacer)(?:\s+el)?\s+(?:ultimo|ultima|anterior|renglon\s+anterior)$/.test(t) || t === 'deshacer') {
+    return { accion: 'quitarUltimo' };
+  }
+
+  // 5. Cambiar cantidad del último renglón (solo si el resto es número + unidad opcional)
+  const mCant = t.match(/^(?:cambiar(?:\s+la)?\s+cantidad\s+a|cambiar\s+a|poner|ponle|pon|corregir\s+a|que\s+sean|mejor|en\s+vez\s+de\s+eso)\s+(.+)$/);
+  if (mCant) {
+    const tail = mCant[1].trim();
+    const mNumUni = tail.match(/^(.+?)(?:\s+(metros?|mts?|ml|m|rollos?|rll|unidades?|unds?|und))?$/);
+    if (mNumUni) {
+      const n = parsearNumeroHablado(mNumUni[1]);
+      if (Number.isFinite(n) && n > 0) {
+        const uRaw = mNumUni[2] || '';
+        const unidad = /^roll|^rll/.test(uRaw) ? 'rollo' : (/^metr|^mt|^ml|^m$/.test(uRaw) ? 'metro' : '');
+        return { accion: 'cambiarCantidadUltimo', cantidad: n, unidad };
+      }
+    }
+  }
+
+  // 6. Requiere devolución en el último renglón
+  if (/^(?:no\s+requiere|quitar|sin)\s+devolucion$/.test(t)) return { accion: 'reqDevolucionUltimo', valor: false };
+  if (/^(?:requiere|marcar(?:\s+como)?|con)\s+devolucion$/.test(t)) return { accion: 'reqDevolucionUltimo', valor: true };
+
+  // 7. Cambiar tipo de orden
+  const mTipo = t.match(/^(?:cambiar(?:\s+el)?\s+(?:tipo\s+)?a|tipo(?:\s+de\s+orden)?|es\s+una?|pasar\s+a)\s+(salida|entrada|pedido|devolucion)$/);
+  if (mTipo) {
+    return { accion: 'tipo', tipo: mTipo[1] === 'pedido' ? 'entrada' : mTipo[1] };
+  }
+
+  // 8. Quitar material por nombre (excluyendo palabras reservadas de cabecera)
+  const mQuitarNom = t.match(/^(?:quitar|borrar|eliminar|sacar)\s+(?:el\s+|la\s+|los\s+|las\s+)?(.+)$/);
+  if (mQuitarNom) {
+    const obj = mQuitarNom[1].trim();
+    if (obj && !/^(?:frente|responsable|nota|ultimo|ultima|anterior|todos?|todo|lista|materiales|devolucion)$/.test(obj)) {
+      return { accion: 'quitarPorNombre', consulta: obj };
+    }
+  }
+
+  // 9. Cabecera pura
+  if (/^(?:sin\s+frente|quitar\s+frente|borrar\s+frente|limpiar\s+frente)$/.test(t)) {
+    return { accion: 'frente', valor: '' };
+  }
+  const rePalabrasMat = /\b(?:responsable|encargado|nota|observacion|proveedor|caja|cajas|cable|tubo|tubos|metro|metros|rollo|rollos|tapa|chazo|chazos|conector|conectores|grapa|grapas|extintor|cinta|breaker|tablero|escalera)\b/i;
+
+  const mFrentePuro = raw.replace(/[.,;:!?¿¡]+/g, '').trim().match(/^(?:para\s+el\s+|al\s+|poner\s+|cambiar\s+)?(?:frente(?:\s+de\s+obra)?|intervenci[oó]n)\s+(?:n[uú]mero\s+|nro\s+)?(.+)$/i);
+  if (mFrentePuro) {
+    const fTail = mFrentePuro[1].trim();
+    const nPalabras = fTail.split(/\s+/).length;
+    if (nPalabras <= 3 && !rePalabrasMat.test(normTxt(fTail))) {
+      const fRes = resolverFrenteHablado(fTail, contratosObj);
+      return { accion: 'frente', valor: fRes, crudo: fTail };
+    }
+  }
+
+  if (/^(?:sin\s+responsable|quitar\s+responsable|borrar\s+responsable|limpiar\s+responsable)$/.test(t)) {
+    return { accion: 'responsable', modo: 'limpiar' };
+  }
+  const mRespAdd = raw.replace(/[.,;:!?¿¡]+/g, '').trim().match(/^(?:agregar|a[ñn]adir|otro|nuevo)\s+responsable\s+(.+)$/i);
+  if (mRespAdd && !/\d/.test(mRespAdd[1]) && !rePalabrasMat.test(normTxt(mRespAdd[1]))) {
+    return { accion: 'responsable', modo: 'agregar', nombre: resolverNombreResponsableHablado(mRespAdd[1], responsablesConocidos) };
+  }
+  const mResp = raw.replace(/[.,;:!?¿¡]+/g, '').trim().match(/^(?:responsable|encargado|entregar\s+a|recibe|a\s+nombre\s+de)\s+(.+)$/i);
+  if (mResp && !/\d/.test(mResp[1]) && !/\b(?:frente|nota|proveedor)\b/i.test(normTxt(mResp[1])) && !rePalabrasMat.test(normTxt(mResp[1]))) {
+    return { accion: 'responsable', modo: 'reemplazar', nombre: resolverNombreResponsableHablado(mResp[1], responsablesConocidos) };
+  }
+  const mParaResp = raw.replace(/[.,;:!?¿¡]+/g, '').trim().match(/^para\s+(.+)$/i);
+  if (mParaResp) {
+    const pTail = mParaResp[1].trim();
+    const pNorm = normTxt(pTail);
+    if (
+      pTail.split(/\s+/).length <= 4
+      && !/\d/.test(pTail)
+      && !/^(?:el\s+frente|frente|la\s+orden|esta\s+orden|mi|el\s+almacen|almacen)\b/.test(pNorm)
+      && !rePalabrasMat.test(pNorm)
+    ) {
+      return { accion: 'responsable', modo: 'reemplazar', nombre: resolverNombreResponsableHablado(pTail, responsablesConocidos) };
+    }
+  }
+
+  const mProv = raw.replace(/[.,;:!?¿¡]+/g, '').trim().match(/^(?:del\s+)?proveedor\s+(.+)$/i);
+  if (mProv && mProv[1].trim().length >= 2 && !rePalabrasMat.test(normTxt(mProv[1]))) {
+    return { accion: 'proveedor', valor: capitalizarNombrePropio(mProv[1]) };
+  }
+
+  const mNotaAdd = raw.trim().match(/^(?:agregar|a[ñn]adir)\s+(?:una\s+)?nota\s*[:,-]?\s+(.+)$/i);
+  if (mNotaAdd) return { accion: 'nota', modo: 'agregar', valor: mNotaAdd[1].trim() };
+  const mNota = raw.trim().match(/^(?:poner\s+)?(?:nota|observaci[oó]n|observaciones)\s*[:,-]?\s+(.+)$/i);
+  if (mNota) return { accion: 'nota', modo: 'reemplazar', valor: mNota[1].trim() };
+
+  // 10. Extracción combinada (cabecera + materiales) o dictado puro de materiales
+  let resto = raw;
+  let frenteExt = '';
+  const responsablesExt = [];
+  let notaExt = '';
+
+  const mNotaEmb = resto.match(/(?:^|[\s,;])(?:nota|observaci[oó]n|observaciones)\s*[:,-]?\s+(.+)$/i);
+  if (mNotaEmb && mNotaEmb.index !== undefined && mNotaEmb.index > 0) {
+    notaExt = mNotaEmb[1].trim();
+    resto = resto.slice(0, mNotaEmb.index).trim();
+  }
+
+  const mFrenteEmb = resto.match(/(?:^|[\s,;])(?:para\s+el\s+|al\s+)?frente(?:\s+de\s+obra)?\s+(?:n[uú]mero\s+|nro\s+)?([a-z0-9]+(?:\s+(?:a|b|c|d|e))?)(?=\s|$|[,;])/i);
+  if (mFrenteEmb) {
+    const candCompleto = mFrenteEmb[1].trim();
+    let fRes = resolverFrenteHablado(candCompleto, contratosObj);
+    let textoUsado = mFrenteEmb[0];
+    if (!fRes && candCompleto.includes(' ')) {
+      const primerTok = candCompleto.split(/\s+/)[0];
+      const fCorto = resolverFrenteHablado(primerTok, contratosObj);
+      if (fCorto) {
+        fRes = fCorto;
+        textoUsado = mFrenteEmb[0].replace(new RegExp(`${candCompleto}$`, 'i'), primerTok);
+      }
+    }
+    if (fRes) {
+      frenteExt = fRes;
+      resto = resto.replace(textoUsado, ' ').replace(/\s+/g, ' ').trim();
+    }
+  }
+
+  const mRespEmb = resto.match(/(?:^|[\s,;])(?:responsable|encargado|entregar\s+a)\s*[:,-]?\s*([a-záéíóúñ]+(?:\s+[a-záéíóúñ]+){0,2})/i);
+  if (mRespEmb) {
+    const palabrasCorte = new Set([
+      'y', 'e', 'con', 'nota', 'frente', 'proveedor', 'un', 'uno', 'una', 'dos', 'tres', 'cuatro', 'cinco',
+      'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'quince', 'veinte', 'treinta', 'cuarenta', 'cincuenta', 'cien',
+      'metros', 'metro', 'rollos', 'rollo', 'cajas', 'caja', 'cable', 'tubo', 'tubos', 'tapa', 'extintor', 'cinta', 'breaker'
+    ]);
+    const toks = mRespEmb[1].trim().split(/\s+/);
+    const nomToks = [];
+    for (const tk of toks) {
+      if (palabrasCorte.has(normTxt(tk))) break;
+      nomToks.push(tk);
+    }
+    if (nomToks.length > 0) {
+      responsablesExt.push(resolverNombreResponsableHablado(nomToks.join(' '), responsablesConocidos));
+      const reExacto = new RegExp(`(?:^|[\\s,;])(?:responsable|encargado|entregar\\s+a)\\s*[:,-]?\\s*${nomToks.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')}`, 'i');
+      resto = resto.replace(reExacto, ' ').replace(/\s+/g, ' ').trim();
+    }
+  }
+
+  const restoLimpio = resto.replace(/^[,;:\-\s]+|[,;:\-\s]+$/g, '').trim();
+  const resMat = restoLimpio.length >= 2 ? interpretarListaTextoRapida(restoLimpio) : { items: [], noReconocidos: [] };
+
+  if (frenteExt || responsablesExt.length > 0 || notaExt || resMat.items.length > 0) {
+    return {
+      accion: 'aplicarLote',
+      frente: frenteExt,
+      responsables: responsablesExt,
+      nota: notaExt,
+      items: resMat.items,
+      noReconocidos: resMat.noReconocidos
+    };
+  }
+  return null;
+}
+
+function procesarConsultaStockLocal(texto) {
+  const t = normTxt(texto || '').replace(/[.,;:!?¿¡]+/g, '').replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  if (!/^(?:cuanto|cuantos|cuantas|que\s+stock|stock|existencia|existencias|cuanto\s+queda|cuantos\s+quedan|hay|tenemos|disponible|disponibles)\b/.test(t)) {
+    return null;
+  }
+  let q = t
+    .replace(/^(?:cuanto|cuantos|cuantas)\s+(?:hay|quedan|queda|tenemos|disponibles?)?\s*(?:de\s+)?/, '')
+    .replace(/^(?:que\s+stock\s+hay|stock|existencias?|disponibles?)\s*(?:de\s+)?/, '')
+    .replace(/^(?:hay|tenemos)\s+(?:de\s+|algun(?:a|os|as)?\s+)?/, '')
+    .replace(/\s+(?:en\s+stock|en\s+bodega|en\s+almacen|en\s+el\s+almacen|disponibles?|quedan?|actualmente|hoy)$/, '')
+    .trim();
+  if (!q || q.length < 2) return null;
+
+  let encontrados = (estado.materiales || []).filter((m) => coincideBusquedaFlexible(m, q));
+  if (encontrados.length === 0) {
+    const dif = buscarMaterialInteligente(q, q);
+    if (dif && dif.material) encontrados = [dif.material];
+  }
+  if (encontrados.length === 0) {
+    return { ok: true, mensaje: `No encontré "${q}" en el inventario actual.` };
+  }
+  const lineas = encontrados.slice(0, 6).map((m) => `• ${m.nombre}: ${formatearStockCompacto(m)}`);
+  const extra = encontrados.length > 6 ? `\n(+${encontrados.length - 6} coincidencias más en Inventario)` : '';
+  return { ok: true, mensaje: `📦 Stock actual:\n${lineas.join('\n')}${extra}` };
+}
+
+// --- Navegacion y apertura de vistas local instantanea (0 ms) ---
+function intentarNavLocal(texto) {
+  const t = normTxt(texto).replace(/[.,;:!?¿¡]+/g, '').trim();
 
   if (/^(?:abre|abrir|iniciar)?\s*(?:el\s+)?(?:escaner|lector)\s*(?:de\s+)?(?:ia|listas?|fotos?)?$/.test(t)) {
     agregarAlHistorial('usuario', texto);
@@ -12858,6 +13596,85 @@ function intentarNavLocal(texto) {
   return true;
 }
 
+// --- Enrutador principal local (0 ms): se ejecuta SIEMPRE antes de consultar a Gemini ---
+function procesarComandoLocalRapido(texto) {
+  const limpio = String(texto || '').trim();
+  if (!limpio) return false;
+
+  // 1. Detener dictado por voz
+  if (detectarDetenerDictado(limpio)) {
+    if (controlVoz.detener) controlVoz.detener(false);
+    mostrarFeedbackEnOrden('🔇 Dictado detenido', 'ok');
+    agregarAlHistorial('usuario', limpio);
+    agregarAlHistorial('agente', 'Listo, detuve el dictado de voz.');
+    actualizarPanel();
+    toast('Dictado detenido', 'ok');
+    return true;
+  }
+
+  // 2. Abrir nueva orden TOTALMENTE EN BLANCO (sin recuperar borrador ni historial viejo)
+  const apertura = detectarAperturaOrdenVacia(limpio);
+  if (apertura) {
+    if (!puedeEditar()) {
+      agregarAlHistorial('usuario', limpio);
+      agregarAlHistorial('agente', '👁️ Tu cuenta es de Solo lectura. Puedes consultarme existencias o movimientos, pero solo el almacenista puede crear órdenes.');
+      actualizarPanel();
+      return true;
+    }
+    const tipoOrd = apertura.tipo || 'salida';
+    const vistaActual = document.querySelector('.menu-item.active')?.dataset?.vista || '';
+    if (vistaActual !== 'ordenes') {
+      const btnOrd = document.querySelector('.menu-item[data-vista="ordenes"]');
+      if (btnOrd) btnOrd.click();
+    }
+    agregarAlHistorial('usuario', limpio);
+    asistente.ultimoFeedbackOrden = `✅ Orden de ${tipoOrd} abierta en blanco · Dicta frente, responsable o materiales`;
+    asistente.ultimoFeedbackTipo = 'ok';
+    modalOrden(tipoOrd, { vacia: true, items: [], aviso: '' });
+    if (asistente.escuchando) {
+      const pEl = document.querySelector('.ai-panel');
+      if (pEl) pEl.classList.remove('visible');
+      asistente.panelVisible = false;
+    }
+    mostrarFeedbackEnOrden(asistente.ultimoFeedbackOrden, 'ok');
+    sincronizarBarraDictadoOrden();
+    agregarAlHistorial('agente', `Listo, abrí una nueva orden de ${tipoOrd} en blanco. Sigue dictando.`);
+    actualizarPanel();
+    return true;
+  }
+
+  // 3. Comandos en vivo dentro de una orden abierta
+  const vAct = ventanas.activa;
+  const modalAbierto = $('#modal') && !$('#modal').hidden;
+  if (vAct && vAct.comandoVozEnOrden && modalAbierto) {
+    const cmd = interpretarComandoVozEnOrden(limpio, obtenerContratos(), responsablesExistentes());
+    if (cmd) {
+      const res = vAct.comandoVozEnOrden(cmd);
+      mostrarFeedbackEnOrden(res.mensaje, res.tipoMsg || (res.ok ? 'ok' : 'warn'));
+      agregarAlHistorial('usuario', limpio);
+      agregarAlHistorial('agente', res.mensaje);
+      actualizarPanel();
+      toast(res.mensaje, res.ok ? 'ok' : 'error');
+      return true;
+    }
+  }
+
+  // 4. Consulta de stock instantánea en RAM
+  const consultaStock = procesarConsultaStockLocal(limpio);
+  if (consultaStock) {
+    agregarAlHistorial('usuario', limpio);
+    agregarAlHistorial('agente', consultaStock.mensaje);
+    actualizarPanel();
+    if (!asistente.panelVisible) {
+      toast(consultaStock.mensaje.replace(/\n/g, ' · '), 'ok');
+    }
+    return true;
+  }
+
+  // 5. Navegación local (vistas y escáner IA)
+  return intentarNavLocal(limpio);
+}
+
 // --- Mostrar/ocultar barra de botones de Enviar / Cancelar audio ---
 function mostrarBtnEnviar(visible) {
   const wrap = document.getElementById('ai-voice-actions');
@@ -12869,32 +13686,29 @@ function mostrarBtnEnviar(visible) {
   if (btn) btn.hidden = !visible;
 }
 
-// --- Paso 1: Transcribe el audio grabado con Gemini en modo rápido y luego llama a enviarAGemini(texto) (Paso 2) ---
+// --- Respaldo de audio (1 sola llamada usando modo: 'audio' de la Cloud Function) ---
 async function transcribirYEnviarAudio(base64Audio, mimeTypeAudio) {
   if (asistente.procesando || !base64Audio) return;
   asistente.procesando = true;
   mostrarBtnEnviar(false);
-  actualizarEstado('🧠 Transcribiendo tu audio...');
+  actualizarEstado('🧠 Interpretando tu audio...');
 
   try {
-    const promptTranscripcion = [
-      'MODO RAPIDO SIN PENSAR: Escucha este audio del almacenista de obra eléctrica (Colombia) y transcribe PALABRA POR PALABRA lo que dice en español.',
-      'Devuelve UNICAMENTE este JSON en una sola linea:',
-      '{"transcripcion":"texto exacto que dijo el usuario"}',
-      'Si solo hay silencio o ruido sin palabras, devuelve: {"transcripcion":""}'
-    ].join('\n');
+    const vistaActual = document.querySelector('.menu-item.active')?.dataset?.vista || 'ordenes';
+    const inv = seleccionarInventarioParaAsistente('');
+    const histCtx = construirHistorialLimpioParaIA();
 
     const resp = await fetchConTimeout(CLOUD_FUNCTION_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        modo: 'audio',
         imagen: base64Audio,
         mimeType: mimeTypeAudio || 'audio/webm',
-        texto: promptTranscripcion,
-        inventario: [],
-        contratos: {},
-        vistaActual: 'ordenes',
-        historial: []
+        inventario: inv,
+        contratos: obtenerContratos(),
+        vistaActual,
+        historial: histCtx
       })
     }, 24000);
 
@@ -12907,21 +13721,26 @@ async function transcribirYEnviarAudio(base64Audio, mimeTypeAudio) {
     textoTranscrito = textoTranscrito.replace(/\s+\b(?:listo|enviar|eso es todo)\b[.!]*$/i, '').trim();
 
     asistente.procesando = false;
-    if (!textoTranscrito) {
+    if (!textoTranscrito && (!json.accion || json.accion === 'respuesta')) {
       actualizarEstado('⚠️ No se escuchó voz en el audio. Intenta hablar más cerca del micrófono.');
       toast('No se escuchó voz en la grabación', 'error');
       return;
     }
 
-    if (intentarNavLocal(textoTranscrito)) {
+    if (textoTranscrito && procesarComandoLocalRapido(textoTranscrito)) {
       actualizarEstado();
       return;
     }
-    // Paso 2: Enviar el texto transcrito al flujo enviarAGemini
-    await enviarAGemini(textoTranscrito);
+
+    if (textoTranscrito) {
+      agregarAlHistorial('usuario', textoTranscrito);
+      actualizarPanel();
+    }
+    await ejecutarRespuesta(json, textoTranscrito);
+    actualizarEstado();
   } catch (_err) {
     asistente.procesando = false;
-    const msg = 'No se pudo transcribir el audio a tiempo. Intenta de nuevo.';
+    const msg = 'No se pudo procesar el audio a tiempo. Intenta de nuevo.';
     agregarAlHistorial('agente', msg);
     actualizarPanel();
     actualizarEstado();
@@ -12933,10 +13752,11 @@ function enviarBuffer() {
   const texto = [asistente.buffer.trim(), asistente.ultimoInterim.trim()].filter(Boolean).join(' ').trim();
   asistente.buffer = '';
   asistente.ultimoInterim = '';
+  asistente.primerPendingTs = 0;
   mostrarBtnEnviar(false);
   actualizarEstado();
   if (!texto) return false;
-  if (intentarNavLocal(texto)) return true;
+  if (procesarComandoLocalRapido(texto)) return true;
   enviarAGemini(texto);
   return true;
 }
@@ -13379,7 +14199,7 @@ function initAsistente() {
     <div class="ai-panel-body"></div>
     <div class="ai-panel-status"><span class="ai-status-text">Toca el micrófono 🎤 para hablar o escribe abajo</span></div>
     <div id="ai-voice-actions" hidden style="display:none;gap:8px;padding:8px 14px 4px;align-items:center">
-      <button type="button" class="ai-btn-send" id="ai-btn-send" style="flex:1;margin:0">✈️ Enviar audio</button>
+      <button type="button" class="ai-btn-send" id="ai-btn-send" style="flex:1;margin:0">✈️ Enviar ahora</button>
       <button type="button" class="btn-ghost" id="ai-btn-cancel-voice" style="padding:8px 12px;border-radius:20px;font-size:12px">✖ Cancelar</button>
     </div>
     <div class="ai-panel-inputbar">
@@ -13417,14 +14237,14 @@ function initAsistente() {
   });
 
   const enviarTextoChat = () => {
-    if (asistente.escuchando) {
-      detenerYEnviarAudio(true);
+    if (asistente.escuchando && (asistente.buffer.trim() || asistente.ultimoInterim.trim() || asistente.modoVoz === 'mediarecorder')) {
+      aplicarDictadoAhora();
       return;
     }
     const txt = (chatInput.value || '').trim();
     if (!txt) return;
     chatInput.value = '';
-    if (intentarNavLocal(txt)) return;
+    if (procesarComandoLocalRapido(txt)) return;
     enviarAGemini(txt);
   };
   chatSend.addEventListener('click', enviarTextoChat);
@@ -13489,7 +14309,7 @@ function initAsistente() {
   });
 
   // =========================================================================
-  // GRABACIÓN DE VOZ DIRECTA CON BOTÓN "✈️ Enviar audio" SIEMPRE VISIBLE
+  // MOTOR DE VOZ CONTINUO EN VIVO (Web Speech API es-CO) + FALLBACK MediaRecorder
   // =========================================================================
   const limpiarTimerGrabacion = () => {
     if (asistente.timerSegundos) {
@@ -13497,12 +14317,68 @@ function initAsistente() {
       asistente.timerSegundos = null;
     }
   };
+  const limpiarTimerAutoEnvio = () => {
+    if (asistente.timerAutoEnvio) {
+      clearTimeout(asistente.timerAutoEnvio);
+      asistente.timerAutoEnvio = null;
+    }
+  };
 
-  const iniciarGrabacionVoz = async () => {
+  const despacharTextoVoz = (textoCrudo) => {
+    const limpio = String(textoCrudo || '').replace(/\s+/g, ' ').trim();
+    limpiarTimerAutoEnvio();
+    asistente.buffer = '';
+    asistente.ultimoInterim = '';
+    asistente.primerPendingTs = 0;
+    if (!limpio) {
+      mostrarBtnEnviar(asistente.escuchando && asistente.modoVoz === 'mediarecorder');
+      actualizarEstado();
+      return false;
+    }
+    const ahora = Date.now();
+    if (asistente.lastText === limpio && (ahora - asistente.lastTextTime) < 1200) {
+      actualizarEstado();
+      return false;
+    }
+    asistente.lastText = limpio;
+    asistente.lastTextTime = ahora;
+    mostrarBtnEnviar(false);
+    const resueltoLocal = procesarComandoLocalRapido(limpio);
+    if (!resueltoLocal) {
+      enviarAGemini(limpio);
+    }
+    actualizarEstado();
+    return true;
+  };
+
+  const programarAutoDespacho = () => {
+    limpiarTimerAutoEnvio();
+    const buf = asistente.buffer.trim();
+    if (!buf) return;
+    if (!asistente.primerPendingTs) asistente.primerPendingTs = Date.now();
+    const delayMs = esComandoCortoDeControlVoz(buf) ? 180 : 750;
+    asistente.timerAutoEnvio = setTimeout(() => {
+      asistente.timerAutoEnvio = null;
+      const transcurrido = Date.now() - (asistente.primerPendingTs || Date.now());
+      if (asistente.ultimoInterim.trim() && transcurrido < 1800) {
+        asistente.timerAutoEnvio = setTimeout(() => {
+          asistente.timerAutoEnvio = null;
+          const listo = [asistente.buffer.trim(), asistente.ultimoInterim.trim()].filter(Boolean).join(' ').trim();
+          if (listo) despacharTextoVoz(listo);
+        }, 450);
+        return;
+      }
+      const listo = [asistente.buffer.trim(), asistente.ultimoInterim.trim()].filter(Boolean).join(' ').trim();
+      if (listo) despacharTextoVoz(listo);
+    }, delayMs);
+  };
+
+  const iniciarGrabacionMediaRecorder = async () => {
     if (asistente.procesando) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
       toast('Tu navegador no permite grabar audio de micrófono', 'error');
       actualizarEstado('⚠️ Este navegador no soporta grabación de micrófono.');
+      mostrarFeedbackEnOrden('⚠️ Este navegador no soporta micrófono', 'warn');
       return;
     }
 
@@ -13515,6 +14391,7 @@ function initAsistente() {
         }
       });
 
+      asistente.modoVoz = 'mediarecorder';
       asistente.mediaStream = stream;
       asistente.audioChunks = [];
       asistente.cancelarGrabacionActual = false;
@@ -13523,6 +14400,7 @@ function initAsistente() {
       asistente.segundosGrabados = 0;
       asistente.buffer = '';
       asistente.ultimoInterim = '';
+      asistente.primerPendingTs = 0;
 
       const tiposMime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
       const mimeElegido = tiposMime.find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
@@ -13530,9 +14408,7 @@ function initAsistente() {
       asistente.mediaRecorder = recorder;
 
       recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) {
-          asistente.audioChunks.push(ev.data);
-        }
+        if (ev.data && ev.data.size > 0) asistente.audioChunks.push(ev.data);
       };
 
       recorder.onstop = () => {
@@ -13562,16 +14438,13 @@ function initAsistente() {
         reader.onloadend = () => {
           const dataUrl = String(reader.result || '');
           const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
-          if (base64) {
-            transcribirYEnviarAudio(base64, mimeFinal);
-          }
+          if (base64) transcribirYEnviarAudio(base64, mimeFinal);
         };
         reader.readAsDataURL(blob);
       };
 
       recorder.start(200);
       sincronizarBotonesMic(true);
-      // Mostrar INMEDIATAMENTE el botón "✈️ Enviar audio" y "✖ Cancelar"
       mostrarBtnEnviar(true);
       actualizarEstado();
 
@@ -13591,64 +14464,234 @@ function initAsistente() {
       mostrarBtnEnviar(false);
       if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
         actualizarEstado('⚠️ Permiso de micrófono bloqueado. Actívalo en el icono del candado arriba.');
+        mostrarFeedbackEnOrden('⚠️ Permiso de micrófono denegado', 'warn');
         toast('Permiso de micrófono denegado en el navegador', 'error');
       } else {
         actualizarEstado('⚠️ No se pudo acceder al micrófono: ' + (err.message || 'verifica que esté conectado'));
+        mostrarFeedbackEnOrden('⚠️ No se detectó micrófono disponible', 'warn');
         toast('No se detectó micrófono disponible', 'error');
       }
     }
   };
 
-  const detenerYEnviarAudio = (enviar = true) => {
-    limpiarTimerGrabacion();
-    asistente.cancelarGrabacionActual = !enviar;
-    asistente.escuchando = false;
-    asistente.grabando = false;
-    sincronizarBotonesMic(false);
-    mostrarBtnEnviar(false);
+  const iniciarWebSpeech = () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      iniciarGrabacionMediaRecorder();
+      return;
+    }
 
-    if (asistente.mediaRecorder && asistente.mediaRecorder.state !== 'inactive') {
+    if (asistente.recognition) {
       try {
-        asistente.mediaRecorder.stop();
+        asistente.recognition.onresult = null;
+        asistente.recognition.onerror = null;
+        asistente.recognition.onend = null;
+        asistente.recognition.stop();
       } catch (_e) {}
-    } else {
-      if (asistente.mediaStream) {
-        try { asistente.mediaStream.getTracks().forEach((t) => t.stop()); } catch (_e) {}
-        asistente.mediaStream = null;
+      asistente.recognition = null;
+    }
+
+    const rec = new SpeechRec();
+    rec.lang = 'es-CO';
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+
+    asistente.modoVoz = 'webspeech';
+    asistente.recognition = rec;
+    asistente.escuchando = true;
+    asistente.grabando = true;
+    asistente.buffer = '';
+    asistente.ultimoInterim = '';
+    asistente.primerPendingTs = 0;
+    asistente.erroresConsecutivosWS = 0;
+
+    rec.onresult = (event) => {
+      asistente.erroresConsecutivosWS = 0;
+      let interim = '';
+      let agregoFinal = false;
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const res = event.results[i];
+        const trans = (res && res[0] && res[0].transcript ? res[0].transcript : '').trim();
+        if (!trans) continue;
+        if (res.isFinal) {
+          const ahora = Date.now();
+          if (trans !== asistente.lastFinalChunk || (ahora - asistente.lastFinalChunkTime) > 900) {
+            asistente.buffer = [asistente.buffer.trim(), trans].filter(Boolean).join(' ').trim();
+            asistente.lastFinalChunk = trans;
+            asistente.lastFinalChunkTime = ahora;
+            agregoFinal = true;
+          }
+        } else {
+          interim = [interim, trans].filter(Boolean).join(' ').trim();
+        }
       }
-      if (enviar && (asistente.buffer.trim() || asistente.ultimoInterim.trim())) {
-        enviarBuffer();
-      } else {
-        actualizarEstado();
+      asistente.ultimoInterim = interim;
+      const hayPendiente = !!(asistente.buffer.trim() || asistente.ultimoInterim.trim());
+      mostrarBtnEnviar(hayPendiente);
+      actualizarEstado();
+      if (agregoFinal) programarAutoDespacho();
+    };
+
+    rec.onerror = (event) => {
+      const err = event && event.error ? String(event.error) : '';
+      if (err === 'no-speech' || err === 'aborted') return;
+      if (err === 'not-allowed' || err === 'permission-denied') {
+        asistente.escuchando = false;
+        asistente.grabando = false;
+        limpiarTimerAutoEnvio();
+        sincronizarBotonesMic(false);
+        mostrarBtnEnviar(false);
+        actualizarEstado('⚠️ Permiso de micrófono bloqueado. Actívalo en el candado de la barra superior.');
+        mostrarFeedbackEnOrden('⚠️ Permiso de micrófono denegado', 'warn');
+        toast('Permiso de micrófono denegado en el navegador', 'error');
+        return;
       }
+      if (err === 'service-not-allowed' || err === 'network' || err === 'audio-capture') {
+        asistente.recognition = null;
+        try { rec.stop(); } catch (_e) {}
+        actualizarEstado('ℹ️ Usando modo grabación directa...');
+        mostrarFeedbackEnOrden('ℹ️ Cambiando a grabación directa...', 'warn');
+        iniciarGrabacionMediaRecorder();
+      }
+    };
+
+    rec.onend = () => {
+      if (asistente.buffer.trim()) {
+        const listo = [asistente.buffer.trim(), asistente.ultimoInterim.trim()].filter(Boolean).join(' ').trim();
+        if (listo) despacharTextoVoz(listo);
+      }
+      if (!asistente.escuchando || asistente.modoVoz !== 'webspeech' || asistente.hablando) return;
+      if (_reactivarTimer) return;
+      asistente.erroresConsecutivosWS += 1;
+      if (asistente.erroresConsecutivosWS > 8) {
+        asistente.escuchando = false;
+        asistente.grabando = false;
+        sincronizarBotonesMic(false);
+        actualizarEstado('Toca 🎤 para reanudar el dictado en vivo');
+        return;
+      }
+      _reactivarTimer = setTimeout(() => {
+        _reactivarTimer = null;
+        if (!asistente.escuchando || asistente.modoVoz !== 'webspeech' || asistente.hablando) return;
+        try { rec.start(); } catch (_e) {}
+      }, 220);
+    };
+
+    try {
+      rec.start();
+      sincronizarBotonesMic(true);
+      mostrarBtnEnviar(false);
+      actualizarEstado();
+    } catch (_e) {
+      iniciarGrabacionMediaRecorder();
     }
   };
 
+  const iniciarDictadoEnVivo = ({ desdeOrden = false } = {}) => {
+    if (asistente.procesando) return;
+    const vAct = ventanas.activa;
+    const hayOrdenAbierta = !!(vAct && vAct.comandoVozEnOrden && $('#modal') && !$('#modal').hidden);
+    if (desdeOrden || hayOrdenAbierta) {
+      panel.classList.remove('visible');
+      asistente.panelVisible = false;
+    }
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRec) {
+      iniciarWebSpeech();
+    } else {
+      iniciarGrabacionMediaRecorder();
+    }
+  };
+
+  const detenerDictadoEnVivo = (enviarPendiente = false) => {
+    limpiarTimerGrabacion();
+    limpiarTimerAutoEnvio();
+    if (_reactivarTimer) {
+      clearTimeout(_reactivarTimer);
+      _reactivarTimer = null;
+    }
+    const modoActual = asistente.modoVoz;
+    asistente.cancelarGrabacionActual = !enviarPendiente;
+    asistente.escuchando = false;
+    asistente.grabando = false;
+
+    const pendiente = [asistente.buffer.trim(), asistente.ultimoInterim.trim()].filter(Boolean).join(' ').trim();
+    if (modoActual === 'webspeech' && asistente.recognition) {
+      const rec = asistente.recognition;
+      asistente.recognition = null;
+      try {
+        rec.onend = null;
+        rec.stop();
+      } catch (_e) {}
+    }
+
+    if (modoActual === 'mediarecorder' && asistente.mediaRecorder && asistente.mediaRecorder.state !== 'inactive') {
+      try { asistente.mediaRecorder.stop(); } catch (_e) {}
+    } else if (asistente.mediaStream) {
+      try { asistente.mediaStream.getTracks().forEach((t) => t.stop()); } catch (_e) {}
+      asistente.mediaStream = null;
+    }
+
+    sincronizarBotonesMic(false);
+    mostrarBtnEnviar(false);
+    if (enviarPendiente && modoActual === 'webspeech' && pendiente) {
+      despacharTextoVoz(pendiente);
+    } else {
+      asistente.buffer = '';
+      asistente.ultimoInterim = '';
+      asistente.primerPendingTs = 0;
+      actualizarEstado();
+    }
+  };
+
+  const aplicarDictadoAhora = () => {
+    if (asistente.modoVoz === 'webspeech') {
+      const listo = [asistente.buffer.trim(), asistente.ultimoInterim.trim()].filter(Boolean).join(' ').trim();
+      if (listo) despacharTextoVoz(listo);
+      return;
+    }
+    detenerDictadoEnVivo(true);
+  };
+
+  // Registrar el puente para modalOrden y comandos locales
+  controlVoz.iniciar = iniciarDictadoEnVivo;
+  controlVoz.detener = detenerDictadoEnVivo;
+  controlVoz.alternar = (opts) => {
+    if (asistente.escuchando) detenerDictadoEnVivo(true);
+    else iniciarDictadoEnVivo(opts);
+  };
+  controlVoz.aplicarAhora = aplicarDictadoAhora;
+  controlVoz.feedbackOrden = mostrarFeedbackEnOrden;
+  controlVoz.sincronizarUI = sincronizarBarraDictadoOrden;
+
   btnSend.addEventListener('click', (e) => {
     e.stopPropagation();
-    detenerYEnviarAudio(true);
+    aplicarDictadoAhora();
   });
 
   if (btnCancelVoice) {
     btnCancelVoice.addEventListener('click', (e) => {
       e.stopPropagation();
-      detenerYEnviarAudio(false);
-      toast('Grabación de voz cancelada', 'ok');
+      detenerDictadoEnVivo(false);
+      toast('Dictado cancelado', 'ok');
     });
   }
 
   const toggleMic = (e) => {
     e.stopPropagation();
-    if (!panel.classList.contains('visible')) {
+    const vAct = ventanas.activa;
+    const hayOrdenAbierta = !!(vAct && vAct.comandoVozEnOrden && $('#modal') && !$('#modal').hidden);
+    if (asistente.escuchando) {
+      detenerDictadoEnVivo(true);
+      return;
+    }
+    if (!hayOrdenAbierta && !panel.classList.contains('visible')) {
       panel.classList.add('visible');
       panel.classList.remove('minimized');
       asistente.panelVisible = true;
     }
-    if (asistente.escuchando) {
-      detenerYEnviarAudio(true);
-    } else {
-      iniciarGrabacionVoz();
-    }
+    iniciarDictadoEnVivo({ desdeOrden: hayOrdenAbierta });
   };
 
   fabMic.addEventListener('click', toggleMic);
