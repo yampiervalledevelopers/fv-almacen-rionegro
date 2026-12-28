@@ -26,7 +26,7 @@ import {
   convertirCantidadEntreUnidades, convertirAUnidadBase, desglosarRollosYMetros,
   esCategoriaTablerosProtecciones, normalizarAsignacionesFrente,
   resumenAsignacionesFrente, descontarAsignacionesPorSalida, actualizarAsignacionesFrente
-} from './db.js?v=87';
+} from './db.js?v=88';
 
 /* ------------------------------------------------------------------ */
 /* Estado global                                                       */
@@ -6242,6 +6242,7 @@ function coincideBusquedaFlexible(m, consulta) {
   const combinado = `${textoRaw} ${textoRaw.replace(/#/g, ' ')} ${textoJerga} ${textoJerga.replace(/#/g, ' ')}`;
 
   const qPrep = qRaw
+    .replace(/\b(\d{1,2})\s+por\s+(\d{1,2})\b/g, '$1x$2')
     .replace(/\b(?:tres|3)\s+cuartos\b/g, '3/4')
     .replace(/\b(?:un|1)\s+cuarto\b/g, '1/4')
     .replace(/\b(?:tres|3)\s+octavos\b/g, '3/8')
@@ -6263,6 +6264,10 @@ function coincideBusquedaFlexible(m, consulta) {
       return reNum.test(combinado);
     }
     if (combinado.includes(tk)) return true;
+    if (tk.endsWith('ces') && tk.length >= 4 && combinado.includes(tk.slice(0, -3) + 'z')) return true;
+    if (tk.endsWith('z') && tk.length >= 3 && combinado.includes(tk.slice(0, -1) + 'ces')) return true;
+    const tkJerga = normalizarJergaElectrica(tk);
+    if (tkJerga && tkJerga.length >= 2 && tkJerga !== tk && combinado.includes(tkJerga)) return true;
     if (tk.length >= 4) {
       const raiz = tk.replace(/(?:es|s)$/, '');
       if (raiz.length >= 3 && combinado.includes(raiz)) return true;
@@ -6467,7 +6472,7 @@ function opcionesMaterialAgrupadas(sel, filtro, sinPlaceholder) {
 
 // Panel reutilizable de seleccion multiple rapida + pegado de listas de texto (Ordenes y Kits).
 function montarPanelDespachoRapido(hostEl, cfg) {
-  if (!hostEl) return { refrescarBadgesEnLista: () => {}, enfocarBuscador: () => {} };
+  if (!hostEl) return { refrescarBadgesEnLista: () => {}, enfocarBuscador: () => {}, buscar: () => ({ total: 0, termino: '' }), volcarSeleccionados: () => 0 };
   const etiquetaDest = cfg.etiquetaDestino || 'la orden';
   const obtenerItems = cfg.obtenerItemsActuales || (() => []);
   const alAgregar = cfg.alAgregarItems || (() => {});
@@ -6899,9 +6904,51 @@ function montarPanelDespachoRapido(hostEl, cfg) {
   actualizarFooterCanasta();
   renderResultados();
 
+  const buscar = (terminoNuevo) => {
+    const limpio = String(terminoNuevo || '').trim();
+    if (plegado) {
+      plegado = false;
+      cuerpoEl.hidden = false;
+      btnPlegar.textContent = '▴ Ocultar buscador';
+    }
+    if (tabActiva !== 'catalogo') {
+      tabActiva = 'catalogo';
+      hostEl.querySelectorAll('[data-oq-tab]').forEach((x) => x.classList.toggle('activa', x.dataset.oqTab === 'catalogo'));
+      hostEl.querySelectorAll('[data-oq-pane]').forEach((p) => { p.hidden = p.dataset.oqPane !== 'catalogo'; });
+    }
+    if (catSel !== '') {
+      catSel = '';
+      hostEl.querySelectorAll('[data-oq-cat]').forEach((x) => x.classList.toggle('activo', x.dataset.oqCat === ''));
+    }
+    busqueda = limpio;
+    if (inpBuscar) {
+      inpBuscar.value = limpio;
+      inpBuscar.classList.remove('voz-flash');
+      void inpBuscar.offsetWidth;
+      inpBuscar.classList.add('voz-flash');
+    }
+    renderResultados();
+    if (hostEl.scrollIntoView) {
+      hostEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    if (inpBuscar && !(typeof asistente !== 'undefined' && asistente.escuchando)) {
+      inpBuscar.focus();
+    }
+    const total = estado.materiales.filter((m) => (!soloDisp || (Number(m.cantidad) || 0) > 0) && (!busqueda || coincideBusquedaFlexible(m, busqueda))).length;
+    return { total, termino: limpio };
+  };
+
+  const volcarSeleccionados = () => {
+    const n = canasta.size;
+    if (n > 0) volcarCanasta();
+    return n;
+  };
+
   return {
     refrescarBadgesEnLista,
-    enfocarBuscador: () => { if (!plegado && tabActiva === 'catalogo' && inpBuscar) inpBuscar.focus(); }
+    enfocarBuscador: () => { if (!plegado && tabActiva === 'catalogo' && inpBuscar) inpBuscar.focus(); },
+    buscar,
+    volcarSeleccionados
   };
 }
 
@@ -6969,7 +7016,7 @@ function modalOrden(tipoInicial, precarga) {
     <div class="o-dictado-bar" id="o-dictado-bar">
       <button type="button" class="o-dictado-btn" id="o-btn-dictar" title="Activar o detener dictado de voz continuo en esta orden">🎤 Dictar en vivo</button>
       <div class="o-dictado-estado">
-        <div class="o-dictado-live" id="o-dictado-live">Di "frente 3A", "responsable Pedro", "8 cajas pvc 4x4", "quitar último" o "generar orden"</div>
+        <div class="o-dictado-live" id="o-dictado-live">Di "buscar uniones", "frente 3A", "responsable Pedro", "8 cajas pvc 4x4" o "generar orden"</div>
         <div class="o-dictado-feedback" id="o-dictado-feedback" hidden></div>
       </div>
       <button type="button" class="btn-primary" id="o-btn-aplicar-voz" hidden style="padding:5px 11px;font-size:11.5px;border-radius:16px">✈️ Aplicar ya</button>
@@ -7720,6 +7767,27 @@ function modalOrden(tipoInicial, precarga) {
         setTimeout(() => { const b = $('#o-guardar'); if (b) b.click(); }, 60);
         return { ok: true, mensaje: '📄 Generando orden...' };
       }
+      case 'buscarCatalogo': {
+        if (!panelRapidoOrd || !panelRapidoOrd.buscar) {
+          return { ok: false, mensaje: 'Buscador no disponible', tipoMsg: 'warn' };
+        }
+        const r = panelRapidoOrd.buscar(cmd.termino);
+        if (r.total === 0) {
+          return { ok: true, mensaje: `🔎 Buscador: "${r.termino}" (sin coincidencias)`, tipoMsg: 'warn' };
+        }
+        return { ok: true, mensaje: `🔎 Buscador: "${r.termino}" (${r.total} coincidencia${r.total === 1 ? '' : 's'})` };
+      }
+      case 'limpiarBuscador': {
+        if (panelRapidoOrd && panelRapidoOrd.buscar) panelRapidoOrd.buscar('');
+        return { ok: true, mensaje: '🔎 Buscador limpio (mostrando todos)' };
+      }
+      case 'volcarSeleccionados': {
+        const n = (panelRapidoOrd && panelRapidoOrd.volcarSeleccionados) ? panelRapidoOrd.volcarSeleccionados() : 0;
+        if (n === 0) {
+          return { ok: false, mensaje: 'Marca primero uno o varios materiales en el buscador', tipoMsg: 'warn' };
+        }
+        return { ok: true, mensaje: `✅ ${n} material${n === 1 ? '' : 'es'} seleccionado${n === 1 ? '' : 's'} agregado${n === 1 ? '' : 's'} a la orden` };
+      }
       case 'cancelarOrden': {
         limpiarBorradorClave(clavePropia);
         cerrarVentana(vActual);
@@ -8416,6 +8484,9 @@ function modalKit(id, prefill) {
     }
   });
   render();
+  if (vActual) {
+    vActual.buscarEnCatalogo = (termino) => panelRapidoKit ? panelRapidoKit.buscar(termino) : { total: 0, termino };
+  }
   if (!base && panelRapidoKit) {
     setTimeout(() => panelRapidoKit.enfocarBuscador(), 80);
   }
@@ -12952,9 +13023,9 @@ function sincronizarBarraDictadoOrden() {
       const s = String(asistente.segundosGrabados % 60).padStart(2, '0');
       live.textContent = `🔴 Grabando audio (${m}:${s})... toca "✈️ Aplicar ya" al terminar`;
     } else if (activo) {
-      live.textContent = '🔴 Escuchando en vivo... di "frente 3A", "responsable Pedro" o materiales';
+      live.textContent = '🔴 Escuchando en vivo... di "buscar uniones", "frente 3A" o dicta materiales';
     } else {
-      live.textContent = 'Di "frente 3A", "responsable Pedro", "8 cajas pvc 4x4", "quitar último" o "generar orden"';
+      live.textContent = 'Di "buscar uniones", "frente 3A", "responsable Pedro", "8 cajas pvc 4x4" o "generar orden"';
     }
   }
   if (btnAplicar) {
@@ -13357,9 +13428,37 @@ function detectarDetenerDictado(texto) {
     || /^(?:listo\s+microfono|basta\s+de\s+escuchar|ya\s+no\s+escuches|silencio\s+microfono)$/.test(t);
 }
 
+function extraerComandoBusquedaVoz(texto) {
+  const raw = String(texto || '').trim();
+  if (!raw) return null;
+  const t = normTxt(raw).replace(/[.,;:!?¿¡]+/g, '').replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+
+  if (/^(?:limpiar|borrar|vaciar|quitar|resetear)\s+(?:el\s+|la\s+)?(?:buscador|busqueda|filtro|busqueda\s+de\s+materiales)$/.test(t)
+    || /^(?:mostrar|ver)\s+todos(?:\s+los\s+materiales)?$/.test(t)) {
+    return { accion: 'limpiarBuscador' };
+  }
+  if (/^(?:agregar|cargar|volcar|pasar|meter)\s+(?:los\s+|las\s+)?(?:materiales\s+)?(?:seleccionados|marcados|elegidos)(?:\s+a\s+la\s+orden)?$/.test(t)) {
+    return { accion: 'volcarSeleccionados' };
+  }
+
+  const m = raw.match(/^(?:por\s+favor\s+)?(?:buscar|busca|buscame|búscame|busque|filtrar|filtra|filtrame|fíltrame)(?:\s+en\s+(?:el\s+)?(?:buscador|cat[aá]logo|inventario))?(?:\s+(?:material(?:es)?|art[ií]culos?|productos?))?(?:\s+por)?[\s,:;.!\-–—]+(.+)$/i);
+  if (m) {
+    let termino = m[1].replace(/^[,;:.!?¿¡\-–—\s]+|[,;:.!?¿¡\-–—\s]+$/g, '').trim();
+    termino = termino
+      .replace(/^(?:el|la|los|las|un|una|unos|unas)\s+(?=\S)/i, '')
+      .replace(/\b(\d{1,2})\s+por\s+(\d{1,2})\b/gi, '$1x$2')
+      .trim();
+    if (termino.length >= 2) {
+      return { accion: 'buscarCatalogo', termino };
+    }
+  }
+  return null;
+}
+
 function esComandoCortoDeControlVoz(texto) {
   if (!texto) return false;
-  if (detectarDetenerDictado(texto) || detectarAperturaOrdenVacia(texto)) return true;
+  if (detectarDetenerDictado(texto) || detectarAperturaOrdenVacia(texto) || extraerComandoBusquedaVoz(texto)) return true;
   const t = normTxt(texto).replace(/[.,;:!?¿¡]+/g, '').replace(/\s+/g, ' ').trim();
   return /^(?:generar|guardar|imprimir|cancelar|cerrar|vaciar|quitar|borrar|deshacer|sin\s+frente|frente\s+\S+(?:\s+[a-z])?|requiere\s+devolucion|no\s+requiere\s+devolucion|cambiar\s+cantidad\s+a\s+.+)$/.test(t);
 }
@@ -13390,6 +13489,10 @@ function interpretarComandoVozEnOrden(texto, contratosObj, responsablesConocidos
   if (/^(?:quitar|borrar|eliminar|sacar|deshacer)(?:\s+el)?\s+(?:ultimo|ultima|anterior|renglon\s+anterior)$/.test(t) || t === 'deshacer') {
     return { accion: 'quitarUltimo' };
   }
+
+  // 4b. Buscar en el catálogo rápido de la orden / limpiar buscador / volcar seleccionados
+  const cmdBusq = extraerComandoBusquedaVoz(raw);
+  if (cmdBusq) return cmdBusq;
 
   // 5. Cambiar cantidad del último renglón (solo si el resto es número + unidad opcional)
   const mCant = t.match(/^(?:cambiar(?:\s+la)?\s+cantidad\s+a|cambiar\s+a|poner|ponle|pon|corregir\s+a|que\s+sean|mejor|en\s+vez\s+de\s+eso)\s+(.+)$/);
@@ -13657,6 +13760,44 @@ function procesarComandoLocalRapido(texto) {
       toast(res.mensaje, res.ok ? 'ok' : 'error');
       return true;
     }
+  }
+
+  // 3b. Comando "buscar ..." / "busca ..." en kit abierto o en Inventario
+  const cmdBusqFuera = extraerComandoBusquedaVoz(limpio);
+  if (cmdBusqFuera && (cmdBusqFuera.accion === 'buscarCatalogo' || cmdBusqFuera.accion === 'limpiarBuscador')) {
+    const term = cmdBusqFuera.accion === 'limpiarBuscador' ? '' : cmdBusqFuera.termino;
+    if (vAct && vAct.buscarEnCatalogo && modalAbierto) {
+      const r = vAct.buscarEnCatalogo(term);
+      const msg = term
+        ? `🔎 Buscador del kit: "${r.termino}" (${r.total} coincidencia${r.total === 1 ? '' : 's'})`
+        : '🔎 Buscador del kit limpio (mostrando todos)';
+      agregarAlHistorial('usuario', limpio);
+      agregarAlHistorial('agente', msg);
+      actualizarPanel();
+      toast(msg, r.total === 0 && term ? 'error' : 'ok');
+      return true;
+    }
+    const vistaActual = document.querySelector('.menu-item.active')?.dataset?.vista || '';
+    if (vistaActual !== 'inventario') {
+      const btnInv = document.querySelector('.menu-item[data-vista="inventario"]');
+      if (btnInv) btnInv.click();
+    }
+    const selCatInv = $('#filtro-categoria');
+    if (selCatInv && selCatInv.value) selCatInv.value = '';
+    const inpInv = $('#buscar-material');
+    if (inpInv) {
+      inpInv.value = term;
+      inpInv.dispatchEvent(new Event('input'));
+    }
+    const totalInv = (estado.materiales || []).filter((m) => !term || coincideBusquedaFlexible(m, term)).length;
+    const msgInv = term
+      ? `🔎 Inventario filtrado por "${term}" (${totalInv} coincidencia${totalInv === 1 ? '' : 's'})`
+      : '🔎 Buscador de inventario limpio (mostrando todos)';
+    agregarAlHistorial('usuario', limpio);
+    agregarAlHistorial('agente', msgInv);
+    actualizarPanel();
+    toast(msgInv, totalInv === 0 && term ? 'error' : 'ok');
+    return true;
   }
 
   // 4. Consulta de stock instantánea en RAM
